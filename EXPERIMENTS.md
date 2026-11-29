@@ -1,0 +1,184 @@
+# Experiment and Environment Guide
+
+This is the operational guide for **Rehab Motion v2**. The source of truth is Git; raw data and large artifacts remain outside Git.
+
+## 1. Accounts and credentials
+
+No API keys or hosted-service credentials are required for the local stack:
+
+- **MLflow** will use a local file backend under `REHAB_ARTIFACT_ROOT/mlruns`; no MLflow account or tracking server is needed.
+- **Streamlit** runs as a local Python web application; no Streamlit Cloud account is needed.
+- **GitHub** authentication is needed to push from the Mac and pull on Brev.
+- **Brev** needs an L4 CUDA instance and working SSH access.
+
+Never commit credentials, tokens, `.env` files, or private keys.
+
+## 2. One-time setup
+
+### Mac M1
+
+```bash
+git clone <repository-url>
+cd msc-thesis-pose-estimation-football-rehab
+git switch v2
+./scripts/setup.sh
+```
+
+`setup.sh` installs the pinned uv version if uv is absent, verifies its version, installs the locked Python 3.11 environment, runs tests, reports the real accelerator, and creates local workspace directories.
+
+### Brev L4
+
+Create an Ubuntu CUDA instance with approximately 100 GB storage, then:
+
+```bash
+ssh <brev-host>
+git clone <repository-url>
+cd msc-thesis-pose-estimation-football-rehab
+git switch v2
+./scripts/setup.sh --device cuda
+```
+
+The setup script does not install NVIDIA drivers or CUDA itself; use Brev's CUDA image. `rehab-motion doctor --device cuda` must report `"selected_device": "cuda"` before training or batch inference.
+
+## 3. Portable paths
+
+Defaults are repository-local and Git-ignored:
+
+| Variable | Default | Contents |
+|---|---|---|
+| `REHAB_DATA_ROOT` | `./data` | Raw videos and dataset manifests |
+| `REHAB_ARTIFACT_ROOT` | `./artifacts` | Metrics, predictions, plots, selected overlays |
+| `REHAB_CACHE_ROOT` | `./.cache` | Model and inference caches |
+
+Override these per machine when using larger disks. Do not encode machine-specific paths in YAML.
+
+## 4. Daily Git workflow
+
+### On the Mac
+
+```bash
+git switch v2
+git pull origin v2
+git switch -c v2/<feature>
+# Edit, test, and run small experiments.
+uv run pytest -q
+uv run ruff check src tests app
+git add <files>
+git commit -m "<conventional commit>"
+git push -u origin HEAD
+```
+
+Open a PR from `v2/<feature>` into `v2`. Push tested work even when the experimental result is negative. `main` remains the preserved v1 reference.
+
+### On Brev
+
+After the feature is reviewed and merged:
+
+```bash
+git switch v2
+git pull origin v2
+uv sync --extra dev --locked
+uv run rehab-motion doctor --device cuda
+```
+
+Record `git rev-parse HEAD` in each run manifest. Do not normally commit or push from Brev.
+
+## 5. Command order
+
+### Available now: verified foundation
+
+```bash
+./scripts/setup.sh
+uv run rehab-motion doctor                 # auto: MPS on this Mac when available
+uv run rehab-motion doctor --device cpu   # explicit CPU smoke run
+uv run rehab-motion init
+uv run streamlit run app/Home.py
+```
+
+### Pipeline interfaces to be added in their feature branches
+
+The following is the agreed interface, **not implemented by the scaffold**:
+
+1. `rehab-motion data download --dataset ui-prmd --profile reduced`
+2. `rehab-motion data download --dataset ucf101 --profile sample` on the Mac
+3. `rehab-motion data download --dataset ucf101 --profile full` on Brev
+4. `rehab-motion data validate --config <config.yaml>`
+5. `rehab-motion pose extract --config <config.yaml>`
+6. `rehab-motion features build --config <config.yaml>`
+7. `rehab-motion train --config <config.yaml>`
+8. `rehab-motion evaluate --run-dir <artifact-run-dir>`
+9. `rehab-motion overlays export --run-dir <artifact-run-dir> --clip <clip-id>`
+
+One Python implementation will support both sample and full profiles; there will not be duplicated download logic in separate shell scripts. Any shell wrapper will only forward arguments to the CLI.
+
+## 6. Accelerator policy
+
+| Workload | Mac M1 | Brev L4 |
+|---|---|---|
+| Unit tests, config validation | CPU | CPU |
+| UI-PRMD temporal baselines | `auto`/MPS, CPU if unsupported | Optional CUDA |
+| 100-clip UCF101 smoke pipeline | `auto`/MPS where supported | Optional CUDA |
+| Full 499-clip pose inference | Not the default | CUDA |
+| Full model comparisons | Small runs only | CUDA |
+
+Always inspect `rehab-motion doctor`; never infer device availability from the hardware name alone. OpenCV video I/O remains CPU-bound even when model inference uses a GPU.
+
+## 7. Artifact contract
+
+Each run uses a directory such as:
+
+```text
+artifacts/baseline-ui-prmd-20261129T160000Z/
+├── run.json                 # commit, config, seed, status, dataset manifest hashes
+├── metrics.json             # aggregate and grouped metrics
+├── predictions/
+│   └── fold-001.parquet     # row-level predictions with subject/clip identifiers
+├── plots/
+│   ├── metrics.png
+│   └── error-cases.png
+└── videos/
+    ├── raw.mp4              # optional selected source clip
+    └── overlay.mp4          # optional selected rendered comparison
+```
+
+Small manifests, metrics, and figures may be committed selectively under `results/v2/` after review. Raw data, full landmark tables, checkpoints, and video collections stay outside Git.
+
+### Artifact transfer from Brev
+
+Use `rsync` or `scp` to copy selected run directories back to the Mac:
+
+```bash
+rsync -av --progress <brev-host>:<remote-artifact-run-dir>/ ./artifacts/
+```
+
+Do not copy an entire raw dataset through Git or Streamlit.
+
+## 8. Streamlit storage and video overlays
+
+Streamlit has **no special `/data` directory**. When launched normally on the Mac, it is a local Python process and can read files allowed by the Mac's filesystem permissions. The app reads only from `REHAB_ARTIFACT_ROOT` and passes local MP4 paths to `st.video`; Streamlit serves the selected media to the browser over its local HTTP/WebSocket server.
+
+The initial v2 policy is:
+
+- Store raw source videos in the data root.
+- Store pose landmarks and timestamps as structured data, not only burned pixels.
+- Do **not** render an overlay MP4 for every video by default.
+- Render a small number of representative success/failure clips to H.264 MP4 for reliable side-by-side playback.
+- Reserve dynamic keypoint-over-video rendering for a later interactive inspector; synchronized client-side rendering adds complexity and is not required for the first evaluation suite.
+- Cache any on-demand rendering and keep generated videos in the run's `videos/` directory.
+
+The app uses `st.columns(2)` and `st.video(...)` for raw/overlay comparison. This does not stream raw data through GitHub or an external service.
+
+If Docker is introduced later, the container cannot automatically see the Mac filesystem. Explicit read-only bind mounts will be required, for example `-v "$REHAB_ARTIFACT_ROOT:/artifacts:ro"` with `REHAB_ARTIFACT_ROOT=/artifacts`. Docker is not part of the current local setup.
+
+## 9. Validation and interpretation gates
+
+Before reporting a model comparison:
+
+- Clip/source-group or subject separation is verified.
+- Preprocessing is fitted on training data only.
+- Native timestamps and sampling rates are preserved.
+- Aggregate and per-subject/exercise metrics are available.
+- Failure cases and uncertainty are reviewed.
+- DTW-derived UCF101 targets are described as proxy movement similarity, never clinical quality.
+
+Notebooks are for EDA and communication only. Acquisition, preprocessing, training, and evaluation must run through the package and CLI.

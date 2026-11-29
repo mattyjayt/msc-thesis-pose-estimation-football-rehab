@@ -1,0 +1,7 @@
+name: smoke-ucf101-sample
+seed: 42
+data:
+  dataset: ucf101
+  profile: sample
+runtime:
+  device: auto

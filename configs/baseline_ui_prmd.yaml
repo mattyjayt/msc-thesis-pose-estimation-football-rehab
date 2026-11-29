@@ -1,0 +1,7 @@
+name: baseline-ui-prmd
+seed: 42
+data:
+  dataset: ui_prmd
+  profile: reduced
+runtime:
+  device: auto

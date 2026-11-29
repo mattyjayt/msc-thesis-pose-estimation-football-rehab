@@ -1,0 +1,66 @@
+"""Typed experiment configuration and portable storage paths."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Literal
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class DataConfig(BaseModel):
+    """Dataset selection shared by local and remote runs."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    dataset: Literal["ucf101", "ui_prmd"]
+    profile: Literal["sample", "reduced", "full"]
+
+
+class RuntimeConfig(BaseModel):
+    """Requested compute backend."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    device: Literal["auto", "cpu", "mps", "cuda"] = "auto"
+
+
+class ProjectPaths(BaseModel):
+    """Machine-specific roots; these are never derived from a home-directory literal."""
+
+    data_root: Path
+    artifact_root: Path
+    cache_root: Path
+
+    @classmethod
+    def from_environment(cls, project_root: Path) -> ProjectPaths:
+        return cls(
+            data_root=Path(os.environ.get("REHAB_DATA_ROOT", project_root / "data")),
+            artifact_root=Path(
+                os.environ.get("REHAB_ARTIFACT_ROOT", project_root / "artifacts")
+            ),
+            cache_root=Path(os.environ.get("REHAB_CACHE_ROOT", project_root / ".cache")),
+        )
+
+
+class ExperimentConfig(BaseModel):
+    """Minimal validated configuration for every reproducible experiment."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1)
+    seed: int = Field(default=42, ge=0)
+    data: DataConfig
+    runtime: RuntimeConfig = Field(default_factory=RuntimeConfig)
+    paths: ProjectPaths
+
+
+def load_config(config_path: Path, project_root: Path | None = None) -> ExperimentConfig:
+    """Load YAML and resolve default paths against the repository, not the caller's cwd."""
+
+    root = project_root or Path(__file__).resolve().parents[2]
+    raw = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
+    raw["paths"] = ProjectPaths.from_environment(root)
+    return ExperimentConfig.model_validate(raw)

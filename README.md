@@ -1,97 +1,70 @@
-# Measuring Movement, Not Just Motion  
-### A Pose-Based DTW + LSTM Pipeline for Football Rehab  
+# Rehab Motion v2
 
-**Author:** Jaime Tellie  
-**Thesis:** MSc Data Analytics – August 2025  
+Reproducible movement assessment from pose-derived time series, rebuilt from an MSc Data Analytics thesis on football rehabilitation exercises.
 
----
+> **Status:** v2 foundation in progress. The original notebooks and reported v1 results are preserved for reference, not treated as validated clinical evidence.
 
-## 📖 Overview  
-This repository contains the full implementation of my MSc Data Analytics thesis:  
+## What v2 changes
 
-> *“Measuring Movement, Not Just Motion: A Pose-Based, DTW+LSTM Pipeline for Football Rehab.”*  
+- Separates EDA notebooks from executable data, feature, training, and evaluation pipelines.
+- Replaces random overlapping-window splits with clip/group- or subject-independent evaluation.
+- Fits preprocessing on training data only and preserves native temporal metadata.
+- Starts with UI-PRMD and the four original UCF101 exercise classes.
+- Establishes corrected feature, DTW, Conv1D-GRU, and TCN baselines before considering transformers.
+- Compares pose estimators through a common adapter rather than coupling the repository to one vendor.
+- Produces reproducible metrics, predictions, plots, failure cases, and selected video overlays.
+- Runs the same code on a Mac M1 and an on-demand Brev L4 CUDA instance without Google Drive or Colab.
 
-The project develops a physiotherapy- and football-centric pipeline to **evaluate movement quality from single-view videos**. By extracting joint angles using **MediaPipe Pose** and computing **windowed Dynamic Time Warping (DTW) degradation scores**, the system captures execution drift under fatigue or compensation. On top of this, **LSTM-based models** predict movement quality trends, enabling objective, clinician-aligned tracking for **return-to-play support**. 
+The initial scope is explicitly **2D pose + temporal models**. 3D lifting, VLMs, football-specific expansion, and additional exercises are parked.
 
+## Quick start
 
-📄 **Read the full thesis here:**  
-[SDC_MSc_Data_Analytics_IV_Project_Thesis___Jaime_Tellie.pdf](./SDC_MSc_Data_Analytics_IV_Project_Thesis___Jaime_Tellie.pdf)  
+Requirements: Git, FFmpeg, and permission to install the pinned uv/Python versions. `scripts/setup.sh` installs uv when absent and creates the locked Python 3.11 environment.
 
----
+```bash
+git switch v2
+./scripts/setup.sh
+uv run streamlit run app/Home.py
+```
 
-## 🏗️ Pipeline Architecture  
+Useful checks:
 
-1. **Video Preprocessing**  
-   - Input videos → 30 FPS frame streams  
-   - Missing landmarks handled via interpolation  
-   - Consistent windowing: 30 frames (1s) with stride 10 (0.33s)  
+```bash
+uv run rehab-motion doctor
+uv run pytest -q
+uv run ruff check src tests app
+```
 
-2. **Pose Estimation & Angle Extraction**  
-   - MediaPipe Pose (VIDEO mode)  
-   - Joints: hips, knees, shoulders, elbows  
-   - Per-frame joint angles computed via vector dot-product  
+No MLflow account, Streamlit account, API key, or cloud tracking server is required.
 
-3. **Feature Engineering**  
-   - **Angles (base features)**  
-   - **ROM (Range of Motion)**  
-   - **Angular Velocity (mean/max/std)**  
-   - **Symmetry Dispersion** (L/R compensation)  
-   - **DTW Degradation** vs. session baseline  
+## Repository layout
 
-4. **Degradation Scoring (DTW)**  
-   - Window-level DTW distance to reference execution  
-   - Robust to tempo variation and drift  
+```text
+app/                 Local Streamlit artifact browser
+configs/             Typed experiment configurations
+src/rehab_motion/    Reusable package and CLI
+scripts/             Thin environment and pipeline wrappers
+tests/               Unit and data-integrity tests
+notebooks/           Legacy v1 notebooks; future EDA only
+results/             Preserved v1 results; selected reviewed v2 summaries
+data/                Local raw data (Git-ignored)
+artifacts/           Local run outputs (Git-ignored)
+```
 
-5. **Sequence Modeling (LSTM/GRU)**  
-   - Input: windowed angle features  
-   - Architecture: Conv1D → GRU → Dense → Output  
-   - Loss: Huber | Metrics: MAE, R²  
+See **[EXPERIMENTS.md](EXPERIMENTS.md)** for setup, Mac/Brev command order, Git flow, accelerators, artifact contracts, and video handling.
 
-6. **Evaluation & Reporting**  
-   - MAE, R² by exercise and feature set  
-   - Visualizations: error plots, loss curves, prediction vs. target  
-   - Natural-language summaries for clinical relevance  
+## Branching
 
----
+- `main`: preserved thesis/v1 state.
+- `v2`: integration branch for the rebuild.
+- `v2/<feature>`: focused implementation branches merged into `v2` by PR.
 
-## 📊 Results  
+Push tested code regardless of whether its experimental result improves a metric. Negative results remain part of the evidence.
 
-- **Basic features (angles only)** outperformed in **3/4 exercises**  
-  - Squat: R² = 0.703, MAE = 0.085  
-  - Lunges: R² = 0.612, MAE = 0.067  
-  - Bench Press: R² = 0.560, MAE = 0.086  
-- **Featured set (angles + engineered descriptors)** improved performance only for **Pull-Ups**  
-  - R² = 0.657 vs. 0.612 (∆ +0.045)  
+## Datasets and license boundaries
 
-👉 Interpretation: Engineered features (ROM, velocity, symmetry) are useful when kinematics are complex (e.g., pull-ups) but can inject noise under low-quality landmark detection.  
+Raw datasets, model checkpoints, generated caches, and most run artifacts are not committed. Dataset-specific licenses remain with their respective owners. Downloaders and manifests will document source URLs and checksums as each adapter lands.
 
----
+## Important research limitation
 
-## 🛠️ Tech Stack  
-
-- **Pose Estimation**: MediaPipe Tasks API (Pose Landmarker)  
-- **Video I/O**: OpenCV  
-- **Data Handling**: NumPy, Pandas  
-- **Modeling**: TensorFlow / Keras (LSTM, GRU, Conv1D hybrids)  
-- **Experimentation**: YAML/JSON configs + reproducible seeds  
-- **Visualization**: Matplotlib  
-
----
-
-## 📌 Key Contributions  
-
-- ⚽ **Football rehab focus**: Tracking fatigue, compensation, and return-to-play progress  
-- 🧩 **Modular pipeline**: Preprocessing → DTW degradation → LSTM modeling  
-- 📈 **Window-level scoring**: Clinician-aligned, robust to tempo variation  
-- 🔎 **Interpretability**: DTW + symmetry dispersion as transparent metrics  
-- 🧑‍⚕️ **Clinical relevance**: Mobility (ROM), tempo/load proxies (velocity), compensation/asymmetry  
-
----
-
-## 🔮 Future Work  
-
-- Multi-view or 3D pose (BlazePose 3D, VIBE)  
-- Larger, balanced datasets with standardized capture  
-- Real-time/edge deployment for in-clinic use  
-- Extension to football-specific actions (e.g., free kicks, penalties)  
-- Explainability overlays (attention on joints/time-steps)  
+The original UCF101 pipeline generates DTW-derived proxy targets, not clinical annotations. v2 will not present these outputs as fatigue, pain, rehabilitation progress, clinical correctness, or return-to-play readiness.
