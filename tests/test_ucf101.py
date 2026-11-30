@@ -2,7 +2,11 @@ from pathlib import Path
 
 import pytest
 
-from rehab_motion.data.ucf101 import build_manifest, select_ucf101_clips
+from rehab_motion.data.ucf101 import UCF101_URL, build_manifest, select_ucf101_clips
+
+
+def test_official_archive_url_targets_the_rar_file() -> None:
+    assert UCF101_URL == "https://www.crcv.ucf.edu/data/UCF101/UCF101.rar"
 
 
 def archive_names() -> list[str]:

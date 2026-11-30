@@ -13,7 +13,7 @@ import rarfile
 from rehab_motion.artifacts import write_json
 from rehab_motion.data.download import download_file, sha256_file
 
-UCF101_URL = "https://www.crcv.ucf.edu/data/UCF101.rar"
+UCF101_URL = "https://www.crcv.ucf.edu/data/UCF101/UCF101.rar"
 EXERCISES = ("BenchPress", "Lunges", "PullUps", "Squat")
 CLIP_PATTERN = re.compile(
     r"^UCF-101/(?P<exercise>[^/]+)/v_(?P=exercise)_g(?P<group>\d{2})_c(?P<clip>\d{2})\.avi$"

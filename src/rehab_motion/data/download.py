@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import hashlib
 import shutil
+import ssl
 import urllib.request
 from pathlib import Path
 from zipfile import ZipFile
+
+import certifi
 
 
 def sha256_file(path: Path) -> str:
@@ -29,7 +32,11 @@ def download_file(url: str, destination: Path, *, timeout: int = 60) -> Path:
     offset = partial.stat().st_size if partial.exists() else 0
     headers = {"Range": f"bytes={offset}-"} if offset else {}
     request = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(request, timeout=timeout) as response:
+    context = ssl.create_default_context(cafile=certifi.where())
+    with urllib.request.urlopen(request, timeout=timeout, context=context) as response:
+        content_type = response.headers.get("Content-Type", "").lower()
+        if content_type.startswith("text/html"):
+            raise ValueError(f"Download returned an HTML page instead of a dataset: {url}")
         resumed = response.status == 206 and offset > 0
         mode = "ab" if resumed else "wb"
         with partial.open(mode) as output:
