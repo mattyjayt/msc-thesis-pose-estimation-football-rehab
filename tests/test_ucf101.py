@@ -11,7 +11,7 @@ def test_official_archive_url_targets_the_rar_file() -> None:
 
 def archive_names() -> list[str]:
     names = []
-    for exercise in ("BenchPress", "Lunges", "PullUps", "Squat"):
+    for exercise in ("BenchPress", "Lunges", "PullUps", "BodyWeightSquats"):
         for group in range(1, 26):
             for clip in (1, 2):
                 names.append(f"UCF-101/{exercise}/v_{exercise}_g{group:02d}_c{clip:02d}.avi")
@@ -23,7 +23,12 @@ def test_sample_is_100_clips_with_every_source_group() -> None:
     selected = select_ucf101_clips(archive_names(), "sample")
 
     assert len(selected) == 100
-    assert {clip.exercise for clip in selected} == {"BenchPress", "Lunges", "PullUps", "Squat"}
+    assert {clip.exercise for clip in selected} == {
+        "BenchPress",
+        "BodyWeightSquats",
+        "Lunges",
+        "PullUps",
+    }
     for exercise in {clip.exercise for clip in selected}:
         exercise_clips = [clip for clip in selected if clip.exercise == exercise]
         assert len(exercise_clips) == 25
@@ -39,9 +44,9 @@ def test_full_selects_only_the_four_rehab_exercises() -> None:
 
 
 def test_sample_fails_if_a_source_group_is_missing() -> None:
-    names = [name for name in archive_names() if "Squat_g07" not in name]
+    names = [name for name in archive_names() if "BodyWeightSquats_g07" not in name]
 
-    with pytest.raises(ValueError, match="Squat.*g07"):
+    with pytest.raises(ValueError, match="BodyWeightSquats.*g07"):
         select_ucf101_clips(names, "sample")
 
 
