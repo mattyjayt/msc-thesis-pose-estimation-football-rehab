@@ -19,6 +19,18 @@ class DataConfig(BaseModel):
     profile: Literal["sample", "reduced", "full"]
 
 
+class SubjectSplitConfig(BaseModel):
+    """Fixed subject-disjoint partitions for UI-PRMD evaluation."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    train_subjects: list[str] = Field(
+        default_factory=lambda: [f"s{subject:02d}" for subject in range(1, 7)]
+    )
+    validation_subjects: list[str] = Field(default_factory=lambda: ["s07", "s08"])
+    test_subjects: list[str] = Field(default_factory=lambda: ["s09", "s10"])
+
+
 class RuntimeConfig(BaseModel):
     """Requested compute backend."""
 
@@ -53,6 +65,7 @@ class ExperimentConfig(BaseModel):
     name: str = Field(min_length=1)
     seed: int = Field(default=42, ge=0)
     data: DataConfig
+    subject_split: SubjectSplitConfig = Field(default_factory=SubjectSplitConfig)
     runtime: RuntimeConfig = Field(default_factory=RuntimeConfig)
     paths: ProjectPaths
 

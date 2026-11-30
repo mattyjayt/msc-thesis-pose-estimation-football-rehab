@@ -23,6 +23,8 @@ def test_load_config_resolves_relative_paths_against_project_root(tmp_path: Path
     assert config.name == "smoke"
     assert config.data.profile == "sample"
     assert config.paths.data_root == tmp_path / "data"
+    assert config.subject_split.validation_subjects == ["s07", "s08"]
+    assert config.subject_split.test_subjects == ["s09", "s10"]
 
 
 def test_invalid_profile_is_rejected() -> None:

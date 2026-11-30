@@ -4,11 +4,14 @@ import json
 from pathlib import Path
 from typing import Annotated, Literal
 
+import pandas as pd
 import typer
 
 from rehab_motion.artifacts import create_run_directory
-from rehab_motion.config import ProjectPaths
+from rehab_motion.config import ProjectPaths, load_config
 from rehab_motion.data.manifest import validate_manifest
+from rehab_motion.data.preprocessing import fit_standardize_sequences
+from rehab_motion.data.splits import save_subject_split
 from rehab_motion.data.ucf101 import download_ucf101
 from rehab_motion.data.ui_prmd import download_ui_prmd
 from rehab_motion.data.ui_prmd_adapter import prepare_ui_prmd
@@ -86,6 +89,53 @@ def index_data(
     typer.echo(f"sequences: {len(index)}")
     typer.echo(f"index: {dataset_root / 'derived' / 'sequence_index.parquet'}")
     typer.echo(f"validation: {dataset_root / 'derived' / 'validation.json'}")
+
+
+@data_app.command("split")
+def split_data(
+    config: Annotated[Path, typer.Option(help="Experiment YAML")] = Path(
+        "configs/baseline_ui_prmd.yaml"
+    ),
+    project_root: Annotated[Path, typer.Option(help="Repository root")] = Path("."),
+) -> None:
+    """Create a fixed, completely subject-disjoint UI-PRMD split."""
+
+    experiment = load_config(config, project_root.resolve())
+    if experiment.data.dataset != "ui_prmd" or experiment.data.profile != "reduced":
+        raise typer.BadParameter("Subject splits currently require the UI-PRMD reduced profile")
+    dataset_root = experiment.paths.data_root / "ui_prmd" / "reduced"
+    index = pd.read_parquet(dataset_root / "derived" / "sequence_index.parquet")
+    split = experiment.subject_split
+    result = save_subject_split(
+        dataset_root,
+        index,
+        train_subjects=split.train_subjects,
+        validation_subjects=split.validation_subjects,
+        test_subjects=split.test_subjects,
+    )
+    typer.echo(json.dumps(result["manifest"]["split_counts"], indent=2))
+    typer.echo(f"split artifacts: {result['output_root']}")
+
+
+@data_app.command("preprocess")
+def preprocess_data(
+    config: Annotated[Path, typer.Option(help="Experiment YAML")] = Path(
+        "configs/baseline_ui_prmd.yaml"
+    ),
+    project_root: Annotated[Path, typer.Option(help="Repository root")] = Path("."),
+) -> None:
+    """Fit a scaler on training subjects and transform all canonical sequences."""
+
+    experiment = load_config(config, project_root.resolve())
+    if experiment.data.dataset != "ui_prmd" or experiment.data.profile != "reduced":
+        raise typer.BadParameter("Preprocessing currently requires the UI-PRMD reduced profile")
+    dataset_root = experiment.paths.data_root / "ui_prmd" / "reduced"
+    split_index = pd.read_parquet(
+        dataset_root / "derived" / "splits" / "subject_holdout_v1" / "split_index.parquet"
+    )
+    result = fit_standardize_sequences(dataset_root, split_index)
+    typer.echo(json.dumps(result["validation"], indent=2))
+    typer.echo(f"preprocessed artifacts: {result['output_root']}")
 
 
 if __name__ == "__main__":

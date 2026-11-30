@@ -127,6 +127,23 @@ Expected Git-ignored outputs under `data/ui_prmd/reduced/derived/`:
 
 The verified reduced export has 663 correct and 663 incorrect sequences, 290,288 frames, and unequal retained counts across subjects. These are Vicon angles, not MediaPipe landmarks, and the initial label is binary execution correctness.
 
+### Subject splits and training-only preprocessing
+
+```bash
+uv run rehab-motion data split --config configs/baseline_ui_prmd.yaml
+uv run rehab-motion data preprocess --config configs/baseline_ui_prmd.yaml
+```
+
+The reviewed local split contains:
+
+| Partition | Subjects | Sequences | Frames |
+|---|---|---:|---:|
+| Train | s01–s06 | 932 | 208,134 |
+| Validation | s07–s08 | 206 | 41,327 |
+| Test | s09–s10 | 188 | 40,827 |
+
+Every partition contains equal correct/incorrect sequence counts. Split artifacts are under `derived/splits/subject_holdout_v1/` (Parquet/CSV index, manifest, overview PNG). Standardized artifacts are under `derived/preprocessed/standard/` (1,326 NPZ files, index, `scaler.json`, validation JSON). The scaler uses 208,134 training frames only; native timing and variable lengths are unchanged. Four training channels are constant and therefore retain zero variance; their scaler divisor is safely one.
+
 ### Pipeline interfaces still to be added
 
 1. `rehab-motion pose extract --config <config.yaml>`
