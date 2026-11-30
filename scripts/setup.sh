@@ -33,6 +33,13 @@ for command_name in git ffmpeg; do
     fi
 done
 
+if ! command -v unar >/dev/null 2>&1 \
+    && ! command -v unrar >/dev/null 2>&1 \
+    && ! command -v 7z >/dev/null 2>&1 \
+    && ! command -v bsdtar >/dev/null 2>&1; then
+    printf 'Warning: no RAR extractor found; UCF101 download requires unar, unrar, 7z, or bsdtar.\n' >&2
+fi
+
 uv sync --extra dev --locked
 uv run pytest -q
 uv run rehab-motion doctor "$@"
