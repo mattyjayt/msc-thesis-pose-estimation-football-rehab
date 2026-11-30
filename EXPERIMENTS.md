@@ -32,6 +32,8 @@ Create an Ubuntu CUDA instance with approximately 100 GB storage, then:
 
 ```bash
 ssh <brev-host>
+sudo apt-get update
+sudo apt-get install -y ffmpeg unar
 git clone <repository-url>
 cd msc-thesis-pose-estimation-football-rehab
 git switch v2
@@ -59,7 +61,7 @@ Override these per machine when using larger disks. Do not encode machine-specif
 ```bash
 git switch v2
 git pull origin v2
-git switch -c v2/<feature>
+git switch -c feature/v2-<feature>
 # Edit, test, and run small experiments.
 uv run pytest -q
 uv run ruff check src tests app
@@ -68,7 +70,7 @@ git commit -m "<conventional commit>"
 git push -u origin HEAD
 ```
 
-Open a PR from `v2/<feature>` into `v2`. Push tested work even when the experimental result is negative. `main` remains the preserved v1 reference.
+Open a PR from `feature/v2-<feature>` into `v2`. (Git cannot represent `v2` and `v2/<feature>` simultaneously.) Push tested work even when the experimental result is negative. `main` remains the preserved v1 reference.
 
 ### On Brev
 
@@ -95,21 +97,31 @@ uv run rehab-motion init
 uv run streamlit run app/Home.py
 ```
 
-### Pipeline interfaces to be added in their feature branches
+### Dataset acquisition
 
-The following is the agreed interface, **not implemented by the scaffold**:
+```bash
+# Small real dataset on the Mac (correct/incorrect Vicon joint-angle movements)
+uv run rehab-motion data download --dataset ui-prmd --profile reduced
+uv run rehab-motion data validate --manifest data/ui_prmd/reduced/manifest.json
 
-1. `rehab-motion data download --dataset ui-prmd --profile reduced`
-2. `rehab-motion data download --dataset ucf101 --profile sample` on the Mac
-3. `rehab-motion data download --dataset ucf101 --profile full` on Brev
-4. `rehab-motion data validate --config <config.yaml>`
-5. `rehab-motion pose extract --config <config.yaml>`
-6. `rehab-motion features build --config <config.yaml>`
-7. `rehab-motion train --config <config.yaml>`
-8. `rehab-motion evaluate --run-dir <artifact-run-dir>`
-9. `rehab-motion overlays export --run-dir <artifact-run-dir> --clip <clip-id>`
+# UCF101: sample locally, full relevant subset on Brev
+uv run rehab-motion data download --dataset ucf101 --profile sample
+uv run rehab-motion data download --dataset ucf101 --profile full
+uv run rehab-motion data validate --manifest data/ucf101/<profile>/manifest.json
+```
 
-One Python implementation will support both sample and full profiles; there will not be duplicated download logic in separate shell scripts. Any shell wrapper will only forward arguments to the CLI.
+Both UCF101 profiles download the official 6.48 GiB RAR once into the cache. The sample extracts exactly 100 clips: one clip from every source group for each of the four exercises. Full extracts all clips from those four classes. A RAR extractor (`unar`, `unrar`, `7z`, or `bsdtar`) is required before starting.
+
+### Pipeline interfaces still to be added
+
+1. `rehab-motion data index --dataset ui-prmd`
+2. `rehab-motion pose extract --config <config.yaml>`
+3. `rehab-motion features build --config <config.yaml>`
+4. `rehab-motion train --config <config.yaml>`
+5. `rehab-motion evaluate --run-dir <artifact-run-dir>`
+6. `rehab-motion overlays export --run-dir <artifact-run-dir> --clip <clip-id>`
+
+One Python implementation supports both sample and full profiles; there is no duplicated download logic in separate shell scripts. Any shell wrapper only forwards arguments to the CLI.
 
 ## 6. Accelerator policy
 

@@ -19,7 +19,7 @@ The initial scope is explicitly **2D pose + temporal models**. 3D lifting, VLMs,
 
 ## Quick start
 
-Requirements: Git, FFmpeg, and permission to install the pinned uv/Python versions. `scripts/setup.sh` installs uv when absent and creates the locked Python 3.11 environment.
+Requirements: Git, FFmpeg, a RAR extractor for UCF101 (`unar`, `unrar`, `7z`, or `bsdtar`), and permission to install the pinned uv/Python versions. `scripts/setup.sh` installs uv when absent and creates the locked Python 3.11 environment.
 
 ```bash
 git switch v2
@@ -57,13 +57,13 @@ See **[EXPERIMENTS.md](EXPERIMENTS.md)** for setup, Mac/Brev command order, Git 
 
 - `main`: preserved thesis/v1 state.
 - `v2`: integration branch for the rebuild.
-- `v2/<feature>`: focused implementation branches merged into `v2` by PR.
+- `feature/v2-<feature>`: focused implementation branches merged into `v2` by PR.
 
 Push tested code regardless of whether its experimental result improves a metric. Negative results remain part of the evidence.
 
 ## Datasets and license boundaries
 
-Raw datasets, model checkpoints, generated caches, and most run artifacts are not committed. Dataset-specific licenses remain with their respective owners. Downloaders and manifests will document source URLs and checksums as each adapter lands.
+Raw datasets, model checkpoints, generated caches, and most run artifacts are not committed. Dataset-specific licenses remain with their respective owners. Download manifests record source URLs and SHA-256 checksums. The verified UI-PRMD reduced download contains 1,326 movement files (663 correct and 663 incorrect), represented by Vicon joint-angle sequences; its initial target is binary execution correctness, split by subject. UCF101 remains a proxy-target dataset, with clips kept separate by source group.
 
 ## Important research limitation
 

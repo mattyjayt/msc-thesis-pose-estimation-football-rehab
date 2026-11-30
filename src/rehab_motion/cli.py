@@ -2,15 +2,20 @@
 
 import json
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 import typer
 
 from rehab_motion.artifacts import create_run_directory
 from rehab_motion.config import ProjectPaths
+from rehab_motion.data.manifest import validate_manifest
+from rehab_motion.data.ucf101 import download_ucf101
+from rehab_motion.data.ui_prmd import download_ui_prmd
 from rehab_motion.runtime import RequestedDevice, inspect_runtime
 
 app = typer.Typer(help="Rehab Motion v2 research utilities", no_args_is_help=True)
+data_app = typer.Typer(help="Dataset acquisition and validation", no_args_is_help=True)
+app.add_typer(data_app, name="data")
 
 
 @app.command()
@@ -33,6 +38,38 @@ def initialize(
         path.mkdir(parents=True, exist_ok=True)
         typer.echo(f"ready: {path}")
     typer.echo(f"example run: {create_run_directory(paths.artifact_root, 'workspace-check')}")
+
+
+@data_app.command("download")
+def download_data(
+    dataset: Annotated[Literal["ucf101", "ui-prmd"], typer.Option()],
+    profile: Annotated[Literal["sample", "reduced", "full"], typer.Option()],
+    project_root: Annotated[Path, typer.Option(help="Repository root")] = Path("."),
+) -> None:
+    """Download one deterministic dataset profile."""
+
+    paths = ProjectPaths.from_environment(project_root.resolve())
+    if dataset == "ucf101":
+        if profile not in ("sample", "full"):
+            raise typer.BadParameter("UCF101 profiles are sample or full")
+        manifest_path = download_ucf101(paths.data_root, paths.cache_root, profile)
+    else:
+        if profile != "reduced":
+            raise typer.BadParameter("UI-PRMD currently supports only the reduced profile")
+        manifest_path = download_ui_prmd(paths.data_root, paths.cache_root)
+    typer.echo(f"manifest: {manifest_path}")
+
+
+@data_app.command("validate")
+def validate_data(
+    manifest: Annotated[Path, typer.Option(help="Path to manifest.json")],
+    project_root: Annotated[Path, typer.Option(help="Repository root")] = Path("."),
+) -> None:
+    """Verify that every file referenced by a manifest exists."""
+
+    paths = ProjectPaths.from_environment(project_root.resolve())
+    result = validate_manifest(manifest, paths.data_root)
+    typer.echo(json.dumps(result, indent=2))
 
 
 if __name__ == "__main__":
