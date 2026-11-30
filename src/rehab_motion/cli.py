@@ -11,6 +11,7 @@ from rehab_motion.config import ProjectPaths
 from rehab_motion.data.manifest import validate_manifest
 from rehab_motion.data.ucf101 import download_ucf101
 from rehab_motion.data.ui_prmd import download_ui_prmd
+from rehab_motion.data.ui_prmd_adapter import prepare_ui_prmd
 from rehab_motion.runtime import RequestedDevice, inspect_runtime
 
 app = typer.Typer(help="Rehab Motion v2 research utilities", no_args_is_help=True)
@@ -70,6 +71,21 @@ def validate_data(
     paths = ProjectPaths.from_environment(project_root.resolve())
     result = validate_manifest(manifest, paths.data_root)
     typer.echo(json.dumps(result, indent=2))
+
+
+@data_app.command("index")
+def index_data(
+    dataset: Annotated[Literal["ui-prmd"], typer.Option()],
+    project_root: Annotated[Path, typer.Option(help="Repository root")] = Path("."),
+) -> None:
+    """Build canonical sequence arrays and a subject-aware dataset index."""
+
+    paths = ProjectPaths.from_environment(project_root.resolve())
+    dataset_root = paths.data_root / "ui_prmd" / "reduced"
+    index = prepare_ui_prmd(dataset_root)
+    typer.echo(f"sequences: {len(index)}")
+    typer.echo(f"index: {dataset_root / 'derived' / 'sequence_index.parquet'}")
+    typer.echo(f"validation: {dataset_root / 'derived' / 'validation.json'}")
 
 
 if __name__ == "__main__":

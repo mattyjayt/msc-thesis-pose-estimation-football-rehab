@@ -103,6 +103,7 @@ uv run streamlit run app/Home.py
 # Small real dataset on the Mac (correct/incorrect Vicon joint-angle movements)
 uv run rehab-motion data download --dataset ui-prmd --profile reduced
 uv run rehab-motion data validate --manifest data/ui_prmd/reduced/manifest.json
+uv run rehab-motion data index --dataset ui-prmd
 
 # UCF101: sample locally, full relevant subset on Brev
 uv run rehab-motion data download --dataset ucf101 --profile sample
@@ -112,14 +113,27 @@ uv run rehab-motion data validate --manifest data/ucf101/<profile>/manifest.json
 
 Both UCF101 profiles download the official 6.48 GiB RAR once into the cache. The sample extracts exactly 100 clips: one clip from every source group for each of the four exercises. Full extracts all clips from those four classes. A RAR extractor (`unar`, `unrar`, `7z`, or `bsdtar`) is required before starting.
 
+### UI-PRMD canonical artifacts
+
+`data index` reads the Windows-1252 source description, maps each reduced repetition to its subject and original repetition, and exports both correct (`eXX_rN.txt`) and incorrect (`eXX_rN_inc.txt`) variants. It preserves the 117 Vicon angle channels in source order and reconstructs time at the documented 100 Hz without resampling. Anatomical names are intentionally not guessed.
+
+Expected Git-ignored outputs under `data/ui_prmd/reduced/derived/`:
+
+- `sequence_index.parquet` and `sequence_index.csv`: 1,326 rows with stable sequence, subject, exercise, repetition, label, timing, and portable path metadata.
+- `sequences/<exercise>/<label>/*.npz`: compressed `float32` angle matrices and `float64` native time axes.
+- `validation.json`: counts by subject/exercise/label and frame statistics.
+- `schema.json`: array and feature-order contract.
+- `overview.png`: subject imbalance, exercise counts, and native sequence-length distribution.
+
+The verified reduced export has 663 correct and 663 incorrect sequences, 290,288 frames, and unequal retained counts across subjects. These are Vicon angles, not MediaPipe landmarks, and the initial label is binary execution correctness.
+
 ### Pipeline interfaces still to be added
 
-1. `rehab-motion data index --dataset ui-prmd`
-2. `rehab-motion pose extract --config <config.yaml>`
-3. `rehab-motion features build --config <config.yaml>`
-4. `rehab-motion train --config <config.yaml>`
-5. `rehab-motion evaluate --run-dir <artifact-run-dir>`
-6. `rehab-motion overlays export --run-dir <artifact-run-dir> --clip <clip-id>`
+1. `rehab-motion pose extract --config <config.yaml>`
+2. `rehab-motion features build --config <config.yaml>`
+3. `rehab-motion train --config <config.yaml>`
+4. `rehab-motion evaluate --run-dir <artifact-run-dir>`
+5. `rehab-motion overlays export --run-dir <artifact-run-dir> --clip <clip-id>`
 
 One Python implementation supports both sample and full profiles; there is no duplicated download logic in separate shell scripts. Any shell wrapper only forwards arguments to the CLI.
 
