@@ -31,6 +31,20 @@ class SubjectSplitConfig(BaseModel):
     test_subjects: list[str] = Field(default_factory=lambda: ["s09", "s10"])
 
 
+class TemporalConfig(BaseModel):
+    """Small, reproducible temporal-model training settings."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    max_epochs: int = Field(default=30, ge=1)
+    batch_size: int = Field(default=32, ge=1)
+    learning_rate: float = Field(default=0.001, gt=0)
+    weight_decay: float = Field(default=0.0001, ge=0)
+    patience: int = Field(default=5, ge=1)
+    channels: int = Field(default=64, ge=4)
+    dropout: float = Field(default=0.2, ge=0, lt=1)
+
+
 class RuntimeConfig(BaseModel):
     """Requested compute backend."""
 
@@ -66,6 +80,7 @@ class ExperimentConfig(BaseModel):
     seed: int = Field(default=42, ge=0)
     data: DataConfig
     subject_split: SubjectSplitConfig = Field(default_factory=SubjectSplitConfig)
+    temporal: TemporalConfig = Field(default_factory=TemporalConfig)
     runtime: RuntimeConfig = Field(default_factory=RuntimeConfig)
     paths: ProjectPaths
 

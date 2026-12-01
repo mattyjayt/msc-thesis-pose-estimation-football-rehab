@@ -38,6 +38,14 @@ git clone <repository-url>
 cd msc-thesis-pose-estimation-football-rehab
 git switch v2
 ./scripts/setup.sh --device cuda
+source .venv/bin/activate
+uv run rehab-motion doctor --device cuda
+```
+
+On Linux, setup adds the pip-installed cuDNN directory to `LD_LIBRARY_PATH` during venv activation. Activate the venv in every new Brev shell before temporal training; otherwise cuDNN convolutions can fail with `CUDNN_STATUS_SUBLIBRARY_LOADING_FAILED` even though the library file exists. Without activation, use the explicit fallback:
+
+```bash
+export LD_LIBRARY_PATH="$PWD/.venv/lib/python3.11/site-packages/nvidia/cudnn/lib:$LD_LIBRARY_PATH"
 ```
 
 The setup script does not install NVIDIA drivers or CUDA itself; use Brev's CUDA image. `rehab-motion doctor --device cuda` must report `"selected_device": "cuda"` before training or batch inference.
@@ -165,6 +173,27 @@ The logistic model reaches 100% training accuracy, so overfitting remains visibl
 
 Run artifacts include `metrics.json`, per-model split predictions, ranked test failures, per-subject/per-exercise metrics, confusion matrices, a comparison plot, and serialized models.
 
+### Conv1D-GRU and TCN
+
+```bash
+uv run rehab-motion train --config configs/temporal_ui_prmd.yaml --model temporal-all
+# Individually: --model gru or --model tcn
+```
+
+Both models receive 117 scaled Vicon channels plus the ten-exercise one-hot vector at each frame. GRU uses packed sequences; TCN masks padding before/between/after convolutions and uses masked mean/max pooling. Training uses AdamW, gradient clipping, and validation-loss early stopping with patience five. Test data are not used for model selection or threshold tuning.
+
+Verified local reference run: `artifacts/temporal-ui-prmd-20261201T200830Z` (Mac MPS).
+
+| Model | Parameters | Best epoch | Validation balanced accuracy | Test balanced accuracy | Test AUROC |
+|---|---:|---:|---:|---:|---:|
+| Logistic reference | — | — | 0.796 | **0.936** | **0.984** |
+| Conv1D-GRU | 65,729 | 1 | 0.641 | 0.649 | 0.661 |
+| TCN | 119,233 | 2 | **0.869** | 0.824 | 0.930 |
+
+Both neural models underperform logistic regression on this fixed test holdout. GRU validation loss worsens immediately; TCN stops improving after epoch 2. The TCN e03 result (AUROC 1.000 but balanced accuracy 0.500) demonstrates why ranking and fixed-threshold metrics must both be reported. This negative result is retained without test-set tuning.
+
+Temporal artifacts additionally include CPU-portable `.pt` checkpoints, epoch histories, and training plots. Saved checkpoints were independently reloaded on CPU and reproduced every test probability within floating-point tolerance.
+
 ### Pipeline interfaces still to be added
 
 1. `rehab-motion pose extract --config <config.yaml>`
@@ -196,7 +225,7 @@ artifacts/baseline-ui-prmd-20261129T160000Z/
 ├── predictions/
 │   └── <model>_<split>.csv  # row-level predictions with subject/sequence identifiers
 ├── plots/
-│   ├── baseline_comparison.png
+│   ├── model_comparison.png
 │   └── <model>_test_confusion_matrix.png
 └── videos/
     ├── raw.mp4              # optional selected source clip
