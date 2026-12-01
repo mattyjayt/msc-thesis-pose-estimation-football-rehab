@@ -15,11 +15,16 @@ from rehab_motion.data.splits import save_subject_split
 from rehab_motion.data.ucf101 import download_ucf101
 from rehab_motion.data.ui_prmd import download_ui_prmd
 from rehab_motion.data.ui_prmd_adapter import prepare_ui_prmd
+from rehab_motion.evaluation import evaluate_run
+from rehab_motion.features import build_ui_prmd_features
 from rehab_motion.runtime import RequestedDevice, inspect_runtime
+from rehab_motion.training import train_baselines
 
 app = typer.Typer(help="Rehab Motion v2 research utilities", no_args_is_help=True)
 data_app = typer.Typer(help="Dataset acquisition and validation", no_args_is_help=True)
+features_app = typer.Typer(help="Deterministic sequence features", no_args_is_help=True)
 app.add_typer(data_app, name="data")
+app.add_typer(features_app, name="features")
 
 
 @app.command()
@@ -136,6 +141,48 @@ def preprocess_data(
     result = fit_standardize_sequences(dataset_root, split_index)
     typer.echo(json.dumps(result["validation"], indent=2))
     typer.echo(f"preprocessed artifacts: {result['output_root']}")
+
+
+@features_app.command("build")
+def build_features(
+    config: Annotated[Path, typer.Option(help="Experiment YAML")] = Path(
+        "configs/baseline_ui_prmd.yaml"
+    ),
+    project_root: Annotated[Path, typer.Option(help="Repository root")] = Path("."),
+) -> None:
+    """Build fixed-length statistical/temporal features from canonical sequences."""
+
+    experiment = load_config(config, project_root.resolve())
+    dataset_root = experiment.paths.data_root / "ui_prmd" / "reduced"
+    result = build_ui_prmd_features(dataset_root)
+    typer.echo(json.dumps(result["validation"], indent=2))
+    typer.echo(f"feature artifacts: {result['output_root']}")
+
+
+@app.command("train")
+def train(
+    config: Annotated[Path, typer.Option(help="Experiment YAML")] = Path(
+        "configs/baseline_ui_prmd.yaml"
+    ),
+    model: Annotated[Literal["all", "majority", "logistic"], typer.Option()] = "all",
+    project_root: Annotated[Path, typer.Option(help="Repository root")] = Path("."),
+) -> None:
+    """Train selected baselines and export predictions for every split."""
+
+    experiment = load_config(config, project_root.resolve())
+    model_names = None if model == "all" else [model]
+    result = train_baselines(experiment, model_names=model_names)
+    typer.echo(json.dumps(result["metrics"], indent=2))
+    typer.echo(f"run: {result['run_dir']}")
+
+
+@app.command("evaluate")
+def evaluate(run_dir: Annotated[Path, typer.Option(help="Existing artifact run")]) -> None:
+    """Regenerate metrics and plots solely from saved prediction CSV files."""
+
+    metrics = evaluate_run(run_dir)
+    typer.echo(json.dumps(metrics, indent=2))
+    typer.echo(f"evaluated: {run_dir}")
 
 
 if __name__ == "__main__":
