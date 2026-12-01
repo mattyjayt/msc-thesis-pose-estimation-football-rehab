@@ -38,6 +38,14 @@ git clone <repository-url>
 cd msc-thesis-pose-estimation-football-rehab
 git switch v2
 ./scripts/setup.sh --device cuda
+source .venv/bin/activate
+uv run rehab-motion doctor --device cuda
+```
+
+On Linux, setup adds the pip-installed cuDNN directory to `LD_LIBRARY_PATH` during venv activation. Activate the venv in every new Brev shell before temporal training; otherwise cuDNN convolutions can fail with `CUDNN_STATUS_SUBLIBRARY_LOADING_FAILED` even though the library file exists. Without activation, use the explicit fallback:
+
+```bash
+export LD_LIBRARY_PATH="$PWD/.venv/lib/python3.11/site-packages/nvidia/cudnn/lib:$LD_LIBRARY_PATH"
 ```
 
 The setup script does not install NVIDIA drivers or CUDA itself; use Brev's CUDA image. `rehab-motion doctor --device cuda` must report `"selected_device": "cuda"` before training or batch inference.

@@ -41,6 +41,26 @@ if ! command -v unar >/dev/null 2>&1 \
 fi
 
 uv sync --extra dev --locked
+
+# PyTorch wheels can install cuDNN without adding its pip directory to the
+# dynamic loader path. Persist the confirmed path in venv activation on Linux.
+if [[ "$(uname -s)" == "Linux" ]]; then
+    SITE_PACKAGES="$(uv run python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
+    CUDNN_LIB="${SITE_PACKAGES}/nvidia/cudnn/lib"
+    ACTIVATE_SCRIPT="${ROOT_DIR}/.venv/bin/activate"
+    if [[ -d "$CUDNN_LIB" ]] && ! grep -Fq '# rehab-motion CUDA libraries' "$ACTIVATE_SCRIPT"; then
+        cat >> "$ACTIVATE_SCRIPT" <<EOF
+
+# rehab-motion CUDA libraries
+case ":\${LD_LIBRARY_PATH:-}:" in
+    *:"${CUDNN_LIB}":*) ;;
+    *) export LD_LIBRARY_PATH="${CUDNN_LIB}\${LD_LIBRARY_PATH:+:\${LD_LIBRARY_PATH}}" ;;
+esac
+EOF
+        printf 'Added the pip cuDNN library path to .venv/bin/activate.\n'
+    fi
+fi
+
 uv run pytest -q
 uv run rehab-motion doctor "$@"
 uv run rehab-motion init --project-root "$ROOT_DIR"
