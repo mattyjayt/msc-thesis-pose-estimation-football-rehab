@@ -9,7 +9,7 @@ Reproducible movement assessment from pose-derived time series, rebuilt from an 
 - Separates EDA notebooks from executable data, feature, training, and evaluation pipelines.
 - Replaces random overlapping-window splits with clip/group- or subject-independent evaluation.
 - Fits preprocessing on training data only and preserves native temporal metadata.
-- Starts with UI-PRMD and the four original UCF101 exercise classes; UI-PRMD now has a tested canonical Vicon sequence export, fixed subject-disjoint splits, and training-only standardization.
+- Starts with UI-PRMD and the four original UCF101 exercise classes; UI-PRMD now has tested canonical sequences, subject-disjoint splits, training-only standardization, and reproducible majority/logistic baselines.
 - Establishes corrected feature, DTW, Conv1D-GRU, and TCN baselines before considering transformers.
 - Compares pose estimators through a common adapter rather than coupling the repository to one vendor.
 - Produces reproducible metrics, predictions, plots, failure cases, and selected video overlays.

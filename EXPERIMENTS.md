@@ -144,13 +144,31 @@ The reviewed local split contains:
 
 Every partition contains equal correct/incorrect sequence counts. Split artifacts are under `derived/splits/subject_holdout_v1/` (Parquet/CSV index, manifest, overview PNG). Standardized artifacts are under `derived/preprocessed/standard/` (1,326 NPZ files, index, `scaler.json`, validation JSON). The scaler uses 208,134 training frames only; native timing and variable lengths are unchanged. Four training channels are constant and therefore retain zero variance; their scaler divisor is safely one.
 
+### Feature baselines and evaluation
+
+```bash
+uv run rehab-motion features build --config configs/baseline_ui_prmd.yaml
+uv run rehab-motion train --config configs/baseline_ui_prmd.yaml --model all
+uv run rehab-motion evaluate --run-dir <printed-artifact-run-directory>
+```
+
+Each vector contains 12 statistics per Vicon channel (level, distribution, endpoints, deltas, and native-time slope), duration, and a ten-exercise one-hot encoding: 1,415 finite features per sequence. Logistic regression uses a second scaler fitted on training feature rows only. The threshold is fixed at 0.5; test data are not used for fitting or tuning. `evaluate` rebuilds reports from saved CSV predictions.
+
+Verified local reference run: `artifacts/baseline-ui-prmd-20261130T154011Z`.
+
+| Model | Validation balanced accuracy | Test balanced accuracy | Test macro-F1 | Test AUROC |
+|---|---:|---:|---:|---:|
+| Majority prior | 0.500 | 0.500 | 0.333 | 0.500 |
+| Logistic regression | 0.796 | **0.936** | **0.936** | **0.984** |
+
+The logistic model reaches 100% training accuracy, so overfitting remains visible. Test subjects s09/s10 score 0.933/0.947 balanced accuracy, but e03 (inline lunge) reaches only 0.556 despite 0.914 AUROC; 8 of its 18 test sequences appear in the 12-row failure file. This is one fixed holdout, not evidence of clinical readiness or robust cross-subject superiority.
+
+Run artifacts include `metrics.json`, per-model split predictions, ranked test failures, per-subject/per-exercise metrics, confusion matrices, a comparison plot, and serialized models.
+
 ### Pipeline interfaces still to be added
 
 1. `rehab-motion pose extract --config <config.yaml>`
-2. `rehab-motion features build --config <config.yaml>`
-3. `rehab-motion train --config <config.yaml>`
-4. `rehab-motion evaluate --run-dir <artifact-run-dir>`
-5. `rehab-motion overlays export --run-dir <artifact-run-dir> --clip <clip-id>`
+2. `rehab-motion overlays export --run-dir <artifact-run-dir> --clip <clip-id>`
 
 One Python implementation supports both sample and full profiles; there is no duplicated download logic in separate shell scripts. Any shell wrapper only forwards arguments to the CLI.
 
@@ -172,13 +190,14 @@ Each run uses a directory such as:
 
 ```text
 artifacts/baseline-ui-prmd-20261129T160000Z/
-├── run.json                 # commit, config, seed, status, dataset manifest hashes
-├── metrics.json             # aggregate and grouped metrics
+├── run.json                 # config, seed, status, dataset and evaluation contract
+├── metrics.json             # overall metrics by model and split
+├── per_group_metrics.csv    # subject- and exercise-level results
 ├── predictions/
-│   └── fold-001.parquet     # row-level predictions with subject/clip identifiers
+│   └── <model>_<split>.csv  # row-level predictions with subject/sequence identifiers
 ├── plots/
-│   ├── metrics.png
-│   └── error-cases.png
+│   ├── baseline_comparison.png
+│   └── <model>_test_confusion_matrix.png
 └── videos/
     ├── raw.mp4              # optional selected source clip
     └── overlay.mp4          # optional selected rendered comparison
