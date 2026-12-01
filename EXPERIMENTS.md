@@ -1,6 +1,6 @@
 # Experiment and Environment Guide
 
-This is the operational guide for **Rehab Motion v2**. The source of truth is Git; raw data and large artifacts remain outside Git.
+This is the operational guide for **Rehab Motion v3**. The source of truth is Git; raw data and large artifacts remain outside Git.
 
 ## 1. Accounts and credentials
 
@@ -20,7 +20,7 @@ Never commit credentials, tokens, `.env` files, or private keys.
 ```bash
 git clone <repository-url>
 cd msc-thesis-pose-estimation-football-rehab
-git switch v2
+git switch v3
 ./scripts/setup.sh
 ```
 
@@ -36,7 +36,7 @@ sudo apt-get update
 sudo apt-get install -y ffmpeg unar
 git clone <repository-url>
 cd msc-thesis-pose-estimation-football-rehab
-git switch v2
+git switch v3
 ./scripts/setup.sh --device cuda
 source .venv/bin/activate
 uv run rehab-motion doctor --device cuda
@@ -64,34 +64,44 @@ Override these per machine when using larger disks. Do not encode machine-specif
 
 ## 4. Daily Git workflow
 
+Every feature follows this mandatory order:
+
+1. **Mac implementation and local review:** use the deterministic sample where applicable; run tests/lint and provide Jaime with commands, changed files, expected artifacts, metrics, and visual checks. Do not commit or push yet.
+2. **Approval and publication:** after explicit local approval, commit and push the feature branch.
+3. **Brev full-scale review:** Jaime pulls the reviewed commit, activates the venv, runs full-data processing/training on CUDA, and inspects the resulting artifacts.
+4. **PR:** only after explicit Brev approval, open `feature/v3-<feature>` → `v3` and wait for CI.
+5. **Final discussion and merge:** update documentation if needed, merge after Jaime's approval, and retain the feature branch until final project cleanup.
+
 ### On the Mac
 
 ```bash
-git switch v2
-git pull origin v2
-git switch -c feature/v2-<feature>
-# Edit, test, and run small experiments.
+git switch v3
+git pull origin v3
+git switch -c feature/v3-<feature>
+# Edit, test, and run sample experiments; stop for local review.
 uv run pytest -q
 uv run ruff check src tests app
+# After local approval only:
 git add <files>
 git commit -m "<conventional commit>"
 git push -u origin HEAD
 ```
 
-Open a PR from `feature/v2-<feature>` into `v2`. (Git cannot represent `v2` and `v2/<feature>` simultaneously.) Push tested work even when the experimental result is negative. `main` remains the preserved v1 reference.
-
 ### On Brev
 
-After the feature is reviewed and merged:
+After the locally approved feature is pushed:
 
 ```bash
-git switch v2
-git pull origin v2
+git fetch origin
+git switch feature/v3-<feature>
+git pull --ff-only
+source .venv/bin/activate
 uv sync --extra dev --locked
 uv run rehab-motion doctor --device cuda
+# Run the documented full-data verification; stop for Brev review.
 ```
 
-Record `git rev-parse HEAD` in each run manifest. Do not normally commit or push from Brev.
+Record `git rev-parse HEAD` in each run manifest. Do not normally commit or push from Brev. Push tested work even when the experimental result is negative. `main` remains v1 and `v2` remains the preserved classification/foundation line.
 
 ## 5. Command order
 
@@ -152,7 +162,7 @@ The reviewed local split contains:
 
 Every partition contains equal correct/incorrect sequence counts. Split artifacts are under `derived/splits/subject_holdout_v1/` (Parquet/CSV index, manifest, overview PNG). Standardized artifacts are under `derived/preprocessed/standard/` (1,326 NPZ files, index, `scaler.json`, validation JSON). The scaler uses 208,134 training frames only; native timing and variable lengths are unchanged. Four training channels are constant and therefore retain zero variance; their scaler divisor is safely one.
 
-### Feature baselines and evaluation
+### Auxiliary UI-PRMD feature baselines and evaluation
 
 ```bash
 uv run rehab-motion features build --config configs/baseline_ui_prmd.yaml
@@ -173,7 +183,7 @@ The logistic model reaches 100% training accuracy, so overfitting remains visibl
 
 Run artifacts include `metrics.json`, per-model split predictions, ranked test failures, per-subject/per-exercise metrics, confusion matrices, a comparison plot, and serialized models.
 
-### Conv1D-GRU and TCN
+### Auxiliary UI-PRMD Conv1D-GRU and TCN classifiers
 
 ```bash
 uv run rehab-motion train --config configs/temporal_ui_prmd.yaml --model temporal-all
@@ -194,12 +204,28 @@ Both neural models underperform logistic regression on this fixed test holdout. 
 
 Temporal artifacts additionally include CPU-portable `.pt` checkpoints, epoch histories, and training plots. Saved checkpoints were independently reloaded on CPU and reproduced every test probability within floating-point tolerance.
 
-### Pipeline interfaces still to be added
+### Primary v3 video-similarity roadmap
+
+The first implementation feature is `feature/v3-video-pose`, created only after the realigned `v3` documentation is published. Work proceeds through the standard local-approval → push → Brev-approval → PR gates.
+
+1. **MediaPipe adapter:** decode each selected UCF101 clip; persist landmarks, visibility, native timestamps, source metadata, configuration, and processing status. Run the deterministic 100-clip sample on Mac and all 499 relevant clips on Brev.
+2. **Pose-quality gate:** report failed/missing/low-visibility frames and inspect representative skeleton overlays. Define inclusion and warning rules before training; do not silently hide bad detections.
+3. **Kinematic features:** derive translation/scale-normalized joint angles, limb orientations, useful temporal derivatives, and visibility masks without arbitrary resampling.
+4. **Leakage-safe pairs:** split UCF101 source groups/videos before creating same-exercise reference/comparison pairs. A source video belongs to exactly one partition; self-pairs are sanity checks, not training samples.
+5. **Transparent DTW target:** calculate pairwise multivariate DTW on processed kinematics. Fit distance-to-similarity scaling on training pairs only. DTW defines the engineering target, not clinical truth.
+6. **Simple baselines:** mean prediction, direct DTW, and regularized regression on engineered pair features.
+7. **Temporal similarity models:** reuse GRU/TCN as shared-weight encoders with a symmetric head, so `score(A,B) == score(B,A)`. Start with fixed configurations; no test-driven tuning.
+8. **Held-out evaluation:** report MAE, RMSE, Spearman correlation, calibration, runtime, and failures by exercise, sequence-length difference, and pose quality. Compare learned approximation with direct DTW rather than assuming a neural model is better.
+9. **Auxiliary UI-PRMD analysis:** retain existing correctness results and optionally compare within/between execution-label pair similarities. This is controlled supporting evidence, not rehabilitation-outcome validation.
+10. **Two-video Streamlit:** reference/comparison inputs, same-exercise validation, pose previews, quality warnings, similarity score, timeline differences, and explicit expert-review limitations.
+11. **Final verification and thesis writing:** reproduce sample/full runs, preserve negative results, document configurations and limitations, and state that UCF101 has no genuine before/after rehabilitation pairs.
+
+Planned initial interfaces (names are contracts, not implemented commands yet):
 
 1. `rehab-motion pose extract --config <config.yaml>`
 2. `rehab-motion overlays export --run-dir <artifact-run-dir> --clip <clip-id>`
 
-One Python implementation supports both sample and full profiles; there is no duplicated download logic in separate shell scripts. Any shell wrapper only forwards arguments to the CLI.
+One Python implementation supports sample and full profiles; no separate Mac/Brev processing logic. Any shell wrapper only forwards arguments to the CLI.
 
 ## 6. Accelerator policy
 
@@ -232,7 +258,7 @@ artifacts/baseline-ui-prmd-20261129T160000Z/
     └── overlay.mp4          # optional selected rendered comparison
 ```
 
-Small manifests, metrics, and figures may be committed selectively under `results/v2/` after review. Raw data, full landmark tables, checkpoints, and video collections stay outside Git.
+Small manifests, metrics, and figures may be committed selectively under `results/v3/` after review. Raw data, full landmark tables, checkpoints, and video collections stay outside Git.
 
 ### Artifact transfer from Brev
 
@@ -248,7 +274,7 @@ Do not copy an entire raw dataset through Git or Streamlit.
 
 Streamlit has **no special `/data` directory**. When launched normally on the Mac, it is a local Python process and can read files allowed by the Mac's filesystem permissions. The app reads only from `REHAB_ARTIFACT_ROOT` and passes local MP4 paths to `st.video`; Streamlit serves the selected media to the browser over its local HTTP/WebSocket server.
 
-The initial v2 policy is:
+The initial v3 policy is:
 
 - Store raw source videos in the data root.
 - Store pose landmarks and timestamps as structured data, not only burned pixels.

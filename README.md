@@ -1,28 +1,35 @@
-# Rehab Motion v2
+# Rehab Motion v3
 
-Reproducible movement assessment from pose-derived time series, rebuilt from an MSc Data Analytics thesis on football rehabilitation exercises.
+Reproducible **video-to-video movement-similarity assessment** from pose-derived time series, continuing an MSc Data Analytics thesis on football rehabilitation exercises.
 
-> **Status:** v2 foundation in progress. The original notebooks and reported v1 results are preserved for reference, not treated as validated clinical evidence.
+> **Status:** v3 research realignment complete; MediaPipe pose extraction is next. Existing UI-PRMD classification experiments are auxiliary evidence, not the primary task. Original notebooks and v1 results remain preserved, not clinically validated.
 
-## What v2 changes
+## Primary question
 
+Given a reference video and a comparison video of the same exercise, can pose-based temporal models estimate their movement similarity accurately and efficiently on completely unseen source videos?
+
+The intended output is a transparent engineering score for expert review—for example, comparing an athlete's earlier and later movement. It is **not** a diagnosis, recovery percentage, clinical correctness judgement, or return-to-play recommendation.
+
+## What v3 changes
+
+- Restores two-video technique similarity as the primary task; v2 binary correctness models remain auxiliary baselines.
 - Separates EDA notebooks from executable data, feature, training, and evaluation pipelines.
-- Replaces random overlapping-window splits with clip/group- or subject-independent evaluation.
-- Fits preprocessing on training data only and preserves native temporal metadata.
-- Starts with UI-PRMD and the four original UCF101 exercise classes; UI-PRMD now has canonical sequences, leakage-safe preprocessing, and reproducible logistic, Conv1D-GRU, and TCN baselines with failure analysis.
-- Establishes corrected feature, DTW, Conv1D-GRU, and TCN baselines before considering transformers.
-- Compares pose estimators through a common adapter rather than coupling the repository to one vendor.
-- Produces reproducible metrics, predictions, plots, failure cases, and selected video overlays.
-- Runs the same code on a Mac M1 and an on-demand Brev L4 CUDA instance without Google Drive or Colab.
+- Splits source videos/groups **before** creating pairs or windows; UI-PRMD remains subject-independent.
+- Fits preprocessing and target scaling on training data only and preserves native temporal metadata.
+- Builds MediaPipe pose and quality checks before corrected pairwise DTW and learned similarity models.
+- Reuses Conv1D-GRU and TCN as shared-weight sequence encoders with symmetric similarity heads.
+- Compares learned models against direct DTW and simple regression baselines using held-out pairs.
+- Produces reproducible metrics, pair-level predictions, plots, failure cases, and selected video overlays.
+- Runs the same code on Mac M1/MPS using a deterministic sample and Brev L4/CUDA using full datasets.
 
-The initial scope is explicitly **2D pose + temporal models**. 3D lifting, VLMs, football-specific expansion, and additional exercises are parked.
+The initial scope remains **2D pose + temporal models**. 3D lifting, VLMs, football-specific expansion, additional exercises, and RTMPose are deferred unless measured MediaPipe limitations justify a comparison.
 
 ## Quick start
 
 Requirements: Git, FFmpeg, a RAR extractor for UCF101 (`unar`, `unrar`, `7z`, or `bsdtar`), and permission to install the pinned uv/Python versions. `scripts/setup.sh` installs uv when absent and creates the locked Python 3.11 environment.
 
 ```bash
-git switch v2
+git switch v3
 ./scripts/setup.sh
 uv run streamlit run app/Home.py
 ```
@@ -40,13 +47,13 @@ No MLflow account, Streamlit account, API key, or cloud tracking server is requi
 ## Repository layout
 
 ```text
-app/                 Local Streamlit artifact browser
+app/                 Local Streamlit artifact browser; future two-video comparison
 configs/             Typed experiment configurations
 src/rehab_motion/    Reusable package and CLI
 scripts/             Thin environment and pipeline wrappers
 tests/               Unit and data-integrity tests
 notebooks/           Legacy v1 notebooks; future EDA only
-results/             Preserved v1 results; selected reviewed v2 summaries
+results/             Preserved v1 results; selected reviewed experiment summaries
 data/                Local raw data (Git-ignored)
 artifacts/           Local run outputs (Git-ignored)
 ```
@@ -56,15 +63,18 @@ See **[EXPERIMENTS.md](EXPERIMENTS.md)** for setup, Mac/Brev command order, Git 
 ## Branching
 
 - `main`: preserved thesis/v1 state.
-- `v2`: integration branch for the rebuild.
-- `feature/v2-<feature>`: focused implementation branches merged into `v2` by PR.
+- `v2`: preserved completed classification/foundation line.
+- `v3`: active integration branch for video-to-video similarity.
+- `feature/v3-<feature>`: focused implementation branches merged into `v3` by PR after local and Brev review.
 
 Push tested code regardless of whether its experimental result improves a metric. Negative results remain part of the evidence.
 
 ## Datasets and license boundaries
 
-Raw datasets, model checkpoints, generated caches, and most run artifacts are not committed. Dataset-specific licenses remain with their respective owners. Download manifests record source URLs and SHA-256 checksums. The verified UI-PRMD reduced download contains 1,326 movement files (663 correct and 663 incorrect), represented by Vicon joint-angle sequences; its initial target is binary execution correctness, split by subject. UCF101 remains a proxy-target dataset, with clips kept separate by source group.
+Raw datasets, model checkpoints, generated caches, and most run artifacts are not committed. Dataset-specific licenses remain with their respective owners. Download manifests record source URLs and SHA-256 checksums.
+
+UCF101 supplies four exercise classes for the main video-similarity pipeline: BenchPress, BodyWeightSquats, Lunges, and PullUps. It does not contain genuine paired before/after rehabilitation recordings or clinical assessments. UI-PRMD supplies 1,326 Vicon angle repetitions with correct/incorrect labels for auxiliary controlled-data experiments.
 
 ## Important research limitation
 
-The original UCF101 pipeline generates DTW-derived proxy targets, not clinical annotations. v2 will not present these outputs as fatigue, pain, rehabilitation progress, clinical correctness, or return-to-play readiness.
+DTW-derived targets define mathematical movement similarity under a selected pose representation; they are not independent human or clinical judgements. A learned model can approximate that definition, but its added value must be demonstrated through held-out accuracy, robustness, and runtime comparisons rather than assumed. A physiotherapist remains responsible for interpretation and decisions.
