@@ -169,6 +169,6 @@ def evaluate_run(run_dir: Path) -> dict[str, Any]:
         )
         axis.legend()
         figure.tight_layout()
-        figure.savefig(run_dir / "plots" / "baseline_comparison.png", dpi=150)
+        figure.savefig(run_dir / "plots" / "model_comparison.png", dpi=150)
         plt.close(figure)
     return metrics

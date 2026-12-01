@@ -18,6 +18,7 @@ from rehab_motion.data.ui_prmd_adapter import prepare_ui_prmd
 from rehab_motion.evaluation import evaluate_run
 from rehab_motion.features import build_ui_prmd_features
 from rehab_motion.runtime import RequestedDevice, inspect_runtime
+from rehab_motion.temporal_training import train_temporal_models
 from rehab_motion.training import train_baselines
 
 app = typer.Typer(help="Rehab Motion v2 research utilities", no_args_is_help=True)
@@ -164,14 +165,23 @@ def train(
     config: Annotated[Path, typer.Option(help="Experiment YAML")] = Path(
         "configs/baseline_ui_prmd.yaml"
     ),
-    model: Annotated[Literal["all", "majority", "logistic"], typer.Option()] = "all",
+    model: Annotated[
+        Literal["all", "majority", "logistic", "temporal-all", "gru", "tcn"],
+        typer.Option(),
+    ] = "all",
     project_root: Annotated[Path, typer.Option(help="Repository root")] = Path("."),
 ) -> None:
     """Train selected baselines and export predictions for every split."""
 
     experiment = load_config(config, project_root.resolve())
-    model_names = None if model == "all" else [model]
-    result = train_baselines(experiment, model_names=model_names)
+    if model in ("temporal-all", "gru", "tcn"):
+        model_names = None if model == "temporal-all" else [model]
+        result = train_temporal_models(
+            experiment, model_names=model_names, progress=typer.echo
+        )
+    else:
+        model_names = None if model == "all" else [model]
+        result = train_baselines(experiment, model_names=model_names)
     typer.echo(json.dumps(result["metrics"], indent=2))
     typer.echo(f"run: {result['run_dir']}")
 
