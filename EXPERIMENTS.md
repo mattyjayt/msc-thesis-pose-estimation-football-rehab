@@ -245,6 +245,25 @@ Brev L4 full verification (`feature/v3-video-pose`, commit `abe6b63`) processed 
 
 Seven of eight no-detection clips are BenchPress; the other is PullUps. Full-set Lunges and PullUps coverage is substantially better than their single local smoke clips, demonstrating why the five-clip profile is only a functionality check. BenchPress remains the clear perception weakness for follow-up analysis. MediaPipe used its configured CPU delegate; the L4 environment and EGL initialization do not imply GPU inference.
 
+### V3.3 — Kinematics, pairs, and transparent DTW
+
+`feature/v3-kinematics-dtw` converts normalized landmarks to aspect-corrected 2D pixel coordinates and computes left/right shoulder, elbow, hip, knee, and ankle angles. Angular velocity uses forward differences between consecutive valid observations and native timestamps. Visibility below 0.50 invalidates only dependent angles; no interpolation or resampling occurs.
+
+The first real export showed that requiring all ten angles in one frame was too strict (20/928 frames). The tested contract now uses per-angle validity: each channel is standardized from valid **training-group observations only**, and a DTW cell cost is the root-mean-square difference over channels valid in both matched frames. Frames require at least one valid angle. This preserves partial observations without imputation; coverage and exclusions remain explicit.
+
+Mac smoke export: 5 clips, 928 frames, 363 valid-angle frames, 256 KB, with 0 processed/5 resumed on rerun. An independent audit passed every array shape, native time axis, angle-validity mask, 0–180 degree range, missing-detection rule, and angular-velocity value. The five clips occupy training groups only, so they are not used for a misleading local validation/test score. The synthetic contract run in `artifacts/dtw-contract-synthetic/` is explicitly a software test, not research performance.
+
+These results concern single-view videos recorded from particular camera angles under uncontrolled lighting, framing, occlusion, equipment, and background conditions. Left/right landmark asymmetry and 2D projection can lose movement information. A calibrated, well-lit multi-camera setup would be a materially different acquisition problem and could support different pose/3D conclusions; this pipeline must not transfer its performance claims to that setting without a separate experiment.
+
+Full source-group split: g01–g15 train, g16–g20 validation, g21–g25 test. Unique unordered pairs are constructed only within exercise and split. Same-group versus different-group AUROC is a sanity check on distance behavior, not clinical ground truth. The classification threshold is selected on validation pairs only. DTW uses a 0.20 Sakoe–Chiba window, path-length-normalized distance, and `similarity = exp(-distance)`. Pairs below 0.50 valid-angle coverage or 20 valid frames remain in prediction files as `insufficient_quality`.
+
+```bash
+uv run rehab-motion kinematics export --config configs/similarity_ucf101_full.yaml
+uv run rehab-motion similarity dtw --config configs/similarity_ucf101_full.yaml
+```
+
+Expected full artifacts: kinematics arrays/index/overview; source split index; training-only scaler; all pair predictions including exclusions; aggregate/per-exercise metrics; configuration; and DTW overview. Numba compiles the tested DTW recurrence for full-pair workloads. No learned similarity model is trained in this feature.
+
 ### Primary v3 video-similarity roadmap
 
 The first implementation feature is `feature/v3-video-pose`, created only after the realigned `v3` documentation is published. Work proceeds through the standard local-approval → push → Brev-approval → PR gates.
