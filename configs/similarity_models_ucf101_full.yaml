@@ -1,0 +1,26 @@
+name: ucf101-learned-similarity
+seed: 42
+data:
+  dataset: ucf101
+  profile: full
+pose:
+  max_clips: null
+  minimum_confidence: 0.5
+similarity:
+  visibility_threshold: 0.5
+  train_groups: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+  validation_groups: [16, 17, 18, 19, 20]
+  test_groups: [21, 22, 23, 24, 25]
+  minimum_coverage: 0.5
+  minimum_frames: 20
+  dtw_window_fraction: 0.2
+temporal:
+  max_epochs: 30
+  batch_size: 32
+  learning_rate: 0.001
+  weight_decay: 0.0001
+  patience: 5
+  channels: 64
+  dropout: 0.2
+runtime:
+  device: auto

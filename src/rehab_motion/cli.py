@@ -25,6 +25,7 @@ from rehab_motion.pairs import assign_source_split
 from rehab_motion.pose import extract_pose_dataset
 from rehab_motion.pose_overlays import export_pose_overlay
 from rehab_motion.runtime import RequestedDevice, inspect_runtime
+from rehab_motion.similarity_training import train_similarity_models
 from rehab_motion.temporal_training import train_temporal_models
 from rehab_motion.training import train_baselines
 
@@ -303,6 +304,54 @@ def evaluate_dtw(
     )
     typer.echo(json.dumps(result["metrics"], indent=2))
     typer.echo(f"DTW artifacts: {output_root}")
+
+
+@similarity_app.command("train")
+def train_similarity(
+    config: Annotated[Path, typer.Option(help="Full learned-similarity YAML")],
+    dtw_dir: Annotated[Path | None, typer.Option(help="Existing frozen DTW artifacts")] = None,
+    output_dir: Annotated[Path | None, typer.Option(help="Learned-model output root")] = None,
+    model: Annotated[Literal["all", "gru", "tcn"], typer.Option()] = "all",
+    project_root: Annotated[Path, typer.Option(help="Repository root")] = Path("."),
+) -> None:
+    """Train simple and temporal DTW approximations; select on validation only."""
+
+    experiment = load_config(config, project_root.resolve())
+    if experiment.data.profile != "full":
+        raise typer.BadParameter("Learned held-out evaluation requires full UCF101 pairs")
+    extractor_id = (
+        f"mediapipe-{version('mediapipe')}-lite-"
+        f"c{experiment.pose.minimum_confidence:.2f}"
+    )
+    representation_id = (
+        f"angles2d-v1-v{experiment.similarity.visibility_threshold:.2f}"
+    )
+    kinematics_root = (
+        experiment.paths.data_root
+        / "ucf101"
+        / "full"
+        / "derived"
+        / "kinematics"
+        / f"{extractor_id}-{representation_id}"
+    )
+    settings = experiment.similarity
+    dtw_root = dtw_dir or (
+        kinematics_root / "dtw" / f"window-{settings.dtw_window_fraction:.2f}"
+    )
+    output_root = output_dir or (
+        kinematics_root
+        / "learned"
+        / f"window-{settings.dtw_window_fraction:.2f}-seed-{experiment.seed}"
+    )
+    result = train_similarity_models(
+        experiment,
+        dtw_root=dtw_root,
+        output_root=output_root,
+        model_names=None if model == "all" else [model],
+        progress=typer.echo,
+    )
+    typer.echo(json.dumps(result["metrics"], indent=2))
+    typer.echo(f"learned-similarity artifacts: {result['output_root']}")
 
 
 @app.command("train")
