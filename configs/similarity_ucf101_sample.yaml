@@ -1,0 +1,15 @@
+name: similarity-ucf101-sample
+seed: 42
+data:
+  dataset: ucf101
+  profile: sample
+pose:
+  max_clips: 5
+  minimum_confidence: 0.50
+similarity:
+  visibility_threshold: 0.50
+  minimum_coverage: 0.50
+  minimum_frames: 20
+  dtw_window_fraction: 0.20
+runtime:
+  device: mps

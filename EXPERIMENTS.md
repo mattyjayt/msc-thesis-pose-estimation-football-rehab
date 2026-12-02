@@ -245,6 +245,75 @@ Brev L4 full verification (`feature/v3-video-pose`, commit `abe6b63`) processed 
 
 Seven of eight no-detection clips are BenchPress; the other is PullUps. Full-set Lunges and PullUps coverage is substantially better than their single local smoke clips, demonstrating why the five-clip profile is only a functionality check. BenchPress remains the clear perception weakness for follow-up analysis. MediaPipe used its configured CPU delegate; the L4 environment and EGL initialization do not imply GPU inference.
 
+### V3.3 — Kinematics, pairs, and transparent DTW
+
+`feature/v3-kinematics-dtw` converts normalized landmarks to aspect-corrected 2D pixel coordinates and computes left/right shoulder, elbow, hip, knee, and ankle angles. Angular velocity uses forward differences between consecutive valid observations and native timestamps. Visibility below 0.50 invalidates only dependent angles; no interpolation or resampling occurs.
+
+The first real export showed that requiring all ten angles in one frame was too strict (20/928 frames). The tested contract now uses per-angle validity: each channel is standardized from valid **training-group observations only**, and a DTW cell cost is the root-mean-square difference over channels valid in both matched frames. Frames require at least one valid angle. This preserves partial observations without imputation; coverage and exclusions remain explicit.
+
+Mac smoke export: 5 clips, 928 frames, 363 valid-angle frames, 256 KB, with 0 processed/5 resumed on rerun. An independent audit passed every array shape, native time axis, angle-validity mask, 0–180 degree range, missing-detection rule, and angular-velocity value. The five clips occupy training groups only, so they are not used for a misleading local validation/test score. The synthetic contract run in `artifacts/dtw-contract-synthetic/` is explicitly a software test, not research performance.
+
+These results concern single-view videos recorded from particular camera angles under uncontrolled lighting, framing, occlusion, equipment, and background conditions. Left/right landmark asymmetry and 2D projection can lose movement information. A calibrated, well-lit multi-camera setup would be a materially different acquisition problem and could support different pose/3D conclusions; this pipeline must not transfer its performance claims to that setting without a separate experiment.
+
+Full source-group split: g01–g15 train, g16–g20 validation, g21–g25 test. Unique unordered pairs are constructed only within exercise and split. Same-group versus different-group AUROC is a sanity check on distance behavior, not clinical ground truth. The classification threshold is selected on validation pairs only. DTW uses a 0.20 Sakoe–Chiba window, path-length-normalized distance, and `similarity = exp(-distance)`. Pairs below 0.50 valid-angle coverage or 20 valid frames remain in prediction files as `insufficient_quality`. Pairs whose valid channels cannot form a shared-angle DTW path remain as `no_shared_dtw_path` with NaN scores and a shared-channel count; they do not abort the run or receive invented distances.
+
+```bash
+uv run rehab-motion kinematics export --config configs/similarity_ucf101_full.yaml
+uv run rehab-motion similarity dtw --config configs/similarity_ucf101_full.yaml
+```
+
+Expected full artifacts: kinematics arrays/index/overview; source split index; training-only scaler; all pair predictions including exclusions; aggregate/per-exercise metrics; configuration; and DTW overview. Numba compiles the tested DTW recurrence for full-pair workloads. No learned similarity model is trained in this feature.
+
+#### Full DTW result (Brev, 2026-12-02)
+
+The validation-selected threshold of 0.5480065060450556 was applied unchanged to test.
+
+| Metric | Validation | Test |
+|---|---:|---:|
+| Candidate / computed pairs | 1,193 / 851 | 1,154 / 967 |
+| Excluded pairs | 342 (28.7%) | 187 (16.2%) |
+| Same-group AUROC | 0.881573 | 0.818987 |
+| Balanced accuracy | 0.821014 | 0.746869 |
+| Median same / different distance | 0.404471 / 0.936372 | 0.524195 / 0.830720 |
+| Median same / different similarity | 0.667330 / 0.392048 | 0.592032 / 0.435735 |
+
+| Test exercise | Computed / candidates | Excluded | AUROC | Balanced accuracy |
+|---|---:|---:|---:|---:|
+| BenchPress | 279 / 435 | 35.9% | 0.862123 | 0.725806 |
+| BodyWeightSquats | 267 / 276 | 3.3% | 0.837296 | 0.766195 |
+| Lunges | 252 / 253 | 0.4% | 0.818182 | 0.753088 |
+| PullUps | 169 / 190 | 11.1% | 0.711528 | 0.729395 |
+
+This demonstrates moderate same-source-group distance discrimination, not clinical technique assessment. Same-group membership may encode person, viewpoint, background, and recording session as well as movement. Clips recur across pairs, so pair counts are not independent sample sizes. Exercise rankings change between validation and test, and BenchPress validation excludes 336/496 pairs (67.7%); every score must be reported with its coverage and exclusions.
+
+#### Living considerations register and V1 comparison
+
+Prune or refine this register during the final V1/V3 methodological comparison. “Observed” means measured in V3; plausible but unmeasured causes remain hypotheses.
+
+| Factor | Current V3 evidence and treatment | V1 comparison / decision to revisit |
+|---|---|---|
+| Exercise specialization | Observed: validation/test AUROC changes substantially by exercise. Current DTW uses one shared representation and threshold. | Confirmed: V1 `03_model_training.ipynb` calls `run_experiment` separately for every exercise with basic and featured inputs. Compare one shared learned model with exercise-specific models/heads on identical splits; do not assume specialization wins. |
+| Exercise-specific angle selection | Observed: all ten angles are available but valid channels vary by viewpoint. | V1 uses `ANGLE_CONFIG[exercise_type]`. Test whether a fixed shared feature set or clinically motivated per-exercise subsets are more robust. |
+| Single-view 2D projection | Observed limitation: depth motion is projected away; angles depend on camera/body orientation. Current coordinates are aspect-corrected image-plane angles. | Determine whether V1 acknowledged or corrected viewpoint effects. Multi-camera/3D lifting is future work, not silently claimed here. |
+| Camera angle and left/right visibility | Observed: some pairs have no shared-angle DTW path. Invalid pairs retain NaN scores and shared-channel counts. | Compare V1 handling of side selection and visibility. Controlled viewpoint stratification is needed before causal conclusions. |
+| Lighting and image quality | Plausible acquisition factors; not independently quantified by current metrics. | Audit V1 quality controls and reports. Do not attribute a failed clip to lighting without visual evidence. |
+| Occlusion and equipment | Observed: BenchPress has the weakest pose coverage and highest exclusions; equipment/body occlusion is a plausible contributor, not yet isolated causally. | Compare V1 BenchPress processing and whether failed frames affected targets/features. Inspect overlays and estimator alternatives on identical clips. |
+| Multiple people / person selection | Current MediaPipe configuration selects one pose; identities and bystanders are not tracked. | Audit V1 person selection/tracking. Future work needs explicit target-person selection before multi-person claims. |
+| Pose-estimator choice and confidence | Current estimator is MediaPipe lite with visibility threshold 0.50. Lower thresholds or heavier/alternate estimators require identical-clip controlled comparisons. | V1 uses MediaPipe heavy and lower detection/presence confidence. Compare coverage, false detections, and downstream results rather than choosing by test score. |
+| Missing data | Observed: no interpolation; per-angle NaN masks and shared-valid-channel costs preserve partial information. | Trace V1 missing-angle filling, interpolation, and feature copying. Quantify whether imputation changes pair rankings. |
+| Variable duration and timing | Native timestamps and lengths are retained; DTW aligns frames with a 0.20 window and path-length normalization. | Compare V1 resampling/windowing, repetition segmentation, FastDTW approximation, and normalization. |
+| Source-group confounding | Same-group discrimination is a sanity proxy, not expert similarity. Group-disjoint splitting prevents direct group leakage but cannot remove recording-style information from the proxy. | Compare V1 target construction and whether window/clip leakage inflated apparent correctness or recovery prediction. Expert-labelled pairs remain necessary for clinical similarity claims. |
+| Pair dependence | Clips occur in many pairs; 967 computed test pairs are not 967 independent videos. | Audit V1 independence assumptions. Future uncertainty analysis should resample at source-group/video level, not pair level. |
+| Coverage and selection bias | Exclusions vary strongly by exercise and split; computed-pair metrics do not describe all candidate videos. | Compare V1 exclusions and silent failures. Always report candidate, computed, excluded, and status counts together. |
+| Threshold transfer | One validation threshold is frozen for test; balanced accuracy is weaker than ranking AUROC. Exercise-specific thresholds remain an untested hypothesis. | Compare V1 score calibration and arbitrary report thresholds. Any specialized threshold must be selected on training/validation only. |
+| Shared versus specialized learned models | Not yet trained in V3. Specialization may capture exercise mechanics but fragments training data and may reduce generalization. | Pre-register a controlled comparison using the same pairs, splits, encoder family, budget, and evaluation; report aggregate and per-exercise results plus failures. |
+
+#### Reading the DTW artifacts
+
+`dtw_overview.png` contains train, validation, and test boxplots on a shared distance axis. Each panel compares same-group with different-group pairs. The box is the interquartile range, its internal line is the median, whiskers summarize the central spread, and flier points are extreme computed pairs. Lower distance is better. Only computed pairs appear; consult `metrics.json` and `pair_predictions` for exclusions. These are distance distributions, not ROC curves, confusion matrices, or clinical score plots.
+
+`normalized_distance` is accumulated shared-channel cost divided by DTW path length. `similarity = exp(-normalized_distance)` maps zero distance to one and larger distances toward zero; it is an engineering index, not “percent correct” or “percent recovered.” The threshold classifies the same-group proxy using the frozen validation cutoff. `pair_predictions.parquet` retains both clip IDs, split, exercise, source groups, proxy label, status, distance/similarity, path length, and shared-channel count. `configuration.json` and `scaling/scaler.json` provide the exact mathematical and training-only preprocessing contract.
+
 ### Primary v3 video-similarity roadmap
 
 The first implementation feature is `feature/v3-video-pose`, created only after the realigned `v3` documentation is published. Work proceeds through the standard local-approval → push → Brev-approval → PR gates.

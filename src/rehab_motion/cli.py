@@ -1,6 +1,7 @@
 """Command-line entry points for environment checks and workspace creation."""
 
 import json
+from importlib.metadata import version
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -15,9 +16,12 @@ from rehab_motion.data.splits import save_subject_split
 from rehab_motion.data.ucf101 import download_ucf101
 from rehab_motion.data.ui_prmd import download_ui_prmd
 from rehab_motion.data.ui_prmd_adapter import prepare_ui_prmd
+from rehab_motion.dtw import run_dtw_baselines
 from rehab_motion.evaluation import evaluate_run
 from rehab_motion.features import build_ui_prmd_features
+from rehab_motion.kinematics import export_kinematics
 from rehab_motion.mediapipe_adapter import MediaPipePoseDetector, prepare_pose_model
+from rehab_motion.pairs import assign_source_split
 from rehab_motion.pose import extract_pose_dataset
 from rehab_motion.pose_overlays import export_pose_overlay
 from rehab_motion.runtime import RequestedDevice, inspect_runtime
@@ -29,10 +33,16 @@ data_app = typer.Typer(help="Dataset acquisition and validation", no_args_is_hel
 features_app = typer.Typer(help="Deterministic sequence features", no_args_is_help=True)
 pose_app = typer.Typer(help="Video-to-pose extraction", no_args_is_help=True)
 overlays_app = typer.Typer(help="Selected pose-overlay exports", no_args_is_help=True)
+kinematics_app = typer.Typer(help="Pose-derived joint-angle time series", no_args_is_help=True)
+similarity_app = typer.Typer(
+    help="Transparent video-pair similarity baselines", no_args_is_help=True
+)
 app.add_typer(data_app, name="data")
 app.add_typer(features_app, name="features")
 app.add_typer(pose_app, name="pose")
 app.add_typer(overlays_app, name="overlays")
+app.add_typer(kinematics_app, name="kinematics")
+app.add_typer(similarity_app, name="similarity")
 
 
 @app.command()
@@ -214,6 +224,85 @@ def export_overlay(
 
     paths = ProjectPaths.from_environment(project_root.resolve())
     typer.echo(f"overlay: {export_pose_overlay(paths.data_root, run_dir, clip)}")
+
+
+@kinematics_app.command("export")
+def export_joint_angles(
+    config: Annotated[Path, typer.Option(help="Similarity experiment YAML")],
+    project_root: Annotated[Path, typer.Option(help="Repository root")] = Path("."),
+) -> None:
+    """Convert saved 2D poses to confidence-aware angles and angular velocities."""
+
+    experiment = load_config(config, project_root.resolve())
+    extractor_id = (
+        f"mediapipe-{version('mediapipe')}-lite-"
+        f"c{experiment.pose.minimum_confidence:.2f}"
+    )
+    pose_root = (
+        experiment.paths.data_root
+        / "ucf101"
+        / experiment.data.profile
+        / "derived"
+        / "pose"
+        / extractor_id
+    )
+    result = export_kinematics(
+        experiment.paths.data_root,
+        pose_root,
+        visibility_threshold=experiment.similarity.visibility_threshold,
+        progress=typer.echo,
+    )
+    typer.echo(json.dumps(result["validation"], indent=2))
+
+
+@similarity_app.command("dtw")
+def evaluate_dtw(
+    config: Annotated[Path, typer.Option(help="Full similarity experiment YAML")],
+    project_root: Annotated[Path, typer.Option(help="Repository root")] = Path("."),
+) -> None:
+    """Run source-disjoint DTW baselines; no learned model is trained."""
+
+    experiment = load_config(config, project_root.resolve())
+    if experiment.data.profile != "full":
+        raise typer.BadParameter("Real held-out DTW evaluation requires the full UCF101 profile")
+    extractor_id = (
+        f"mediapipe-{version('mediapipe')}-lite-"
+        f"c{experiment.pose.minimum_confidence:.2f}"
+    )
+    representation_id = (
+        f"angles2d-v1-v{experiment.similarity.visibility_threshold:.2f}"
+    )
+    kinematics_root = (
+        experiment.paths.data_root
+        / "ucf101"
+        / "full"
+        / "derived"
+        / "kinematics"
+        / f"{extractor_id}-{representation_id}"
+    )
+    index = pd.read_parquet(kinematics_root / "kinematics_index.parquet")
+    settings = experiment.similarity
+    split = assign_source_split(
+        index,
+        train_groups=settings.train_groups,
+        validation_groups=settings.validation_groups,
+        test_groups=settings.test_groups,
+    )
+    output_root = kinematics_root / "dtw" / f"window-{settings.dtw_window_fraction:.2f}"
+    output_root.mkdir(parents=True, exist_ok=True)
+    split.to_parquet(output_root / "source_split_index.parquet", index=False)
+    split.to_csv(output_root / "source_split_index.csv", index=False)
+    result = run_dtw_baselines(
+        experiment.paths.data_root,
+        split,
+        output_root,
+        minimum_coverage=settings.minimum_coverage,
+        minimum_frames=settings.minimum_frames,
+        window_fraction=settings.dtw_window_fraction,
+        progress=typer.echo,
+    )
+    typer.echo(json.dumps(result["metrics"], indent=2))
+    typer.echo(f"DTW artifacts: {output_root}")
 
 
 @app.command("train")

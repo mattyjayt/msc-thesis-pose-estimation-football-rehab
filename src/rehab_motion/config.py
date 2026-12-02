@@ -28,6 +28,20 @@ class PoseConfig(BaseModel):
     minimum_confidence: float = Field(default=0.5, ge=0, le=1)
 
 
+class SimilarityConfig(BaseModel):
+    """Leakage-safe pair construction and transparent DTW settings."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    visibility_threshold: float = Field(default=0.5, ge=0, le=1)
+    train_groups: list[int] = Field(default_factory=lambda: list(range(1, 16)))
+    validation_groups: list[int] = Field(default_factory=lambda: list(range(16, 21)))
+    test_groups: list[int] = Field(default_factory=lambda: list(range(21, 26)))
+    minimum_coverage: float = Field(default=0.5, ge=0, le=1)
+    minimum_frames: int = Field(default=20, ge=2)
+    dtw_window_fraction: float = Field(default=0.2, ge=0, le=1)
+
+
 class SubjectSplitConfig(BaseModel):
     """Fixed subject-disjoint partitions for UI-PRMD evaluation."""
 
@@ -89,6 +103,7 @@ class ExperimentConfig(BaseModel):
     seed: int = Field(default=42, ge=0)
     data: DataConfig
     pose: PoseConfig = Field(default_factory=PoseConfig)
+    similarity: SimilarityConfig = Field(default_factory=SimilarityConfig)
     subject_split: SubjectSplitConfig = Field(default_factory=SubjectSplitConfig)
     temporal: TemporalConfig = Field(default_factory=TemporalConfig)
     runtime: RuntimeConfig = Field(default_factory=RuntimeConfig)

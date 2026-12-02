@@ -1,0 +1,18 @@
+name: similarity-ucf101-full
+seed: 42
+data:
+  dataset: ucf101
+  profile: full
+pose:
+  max_clips: null
+  minimum_confidence: 0.50
+similarity:
+  visibility_threshold: 0.50
+  train_groups: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+  validation_groups: [16, 17, 18, 19, 20]
+  test_groups: [21, 22, 23, 24, 25]
+  minimum_coverage: 0.50
+  minimum_frames: 20
+  dtw_window_fraction: 0.20
+runtime:
+  device: cuda
