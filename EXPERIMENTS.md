@@ -234,6 +234,17 @@ Overall: 928 decoded frames, 363 detected, no processing failures, one no-detect
 
 This is a repair and clean implementation of the original research pipeline, not a replacement research question. Weak detection on particular exercises is a valid experimental result and is consistent with investigating how far pose-based similarity can go. Record plausible factors such as lighting, camera angle, body orientation, occlusion, equipment, and multiple people without claiming causation from a handful of clips. Lower MediaPipe confidence thresholds or alternate pose estimators are later controlled experiments: report their coverage and failure trade-offs, use identical clips/splits, and never select settings because they make held-out results look better. Multi-view capture, better lighting, explicit person selection/tracking, and 3D data remain future-work directions.
 
+Brev L4 full verification (`feature/v3-video-pose`, commit `abe6b63`) processed all 499 clips: 76,020 frames, 67,397 detected frames (88.66%), zero processing failures, eight no-detection clips, 93 low-detection clips, and 65 MB of derived data. An immediate rerun processed zero clips, resumed 499, and reproduced identical totals.
+
+| Exercise | Clips | Mean clip detection rate | Median |
+|---|---:|---:|---:|
+| BenchPress | 160 | 0.687600 | 0.803577 |
+| BodyWeightSquats | 112 | 0.998767 | 1.000000 |
+| Lunges | 127 | 0.947058 | 1.000000 |
+| PullUps | 100 | 0.911410 | 1.000000 |
+
+Seven of eight no-detection clips are BenchPress; the other is PullUps. Full-set Lunges and PullUps coverage is substantially better than their single local smoke clips, demonstrating why the five-clip profile is only a functionality check. BenchPress remains the clear perception weakness for follow-up analysis. MediaPipe used its configured CPU delegate; the L4 environment and EGL initialization do not imply GPU inference.
+
 ### Primary v3 video-similarity roadmap
 
 The first implementation feature is `feature/v3-video-pose`, created only after the realigned `v3` documentation is published. Work proceeds through the standard local-approval → push → Brev-approval → PR gates.
