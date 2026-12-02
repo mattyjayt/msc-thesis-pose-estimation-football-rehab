@@ -2,7 +2,7 @@
 
 Reproducible **video-to-video movement-similarity assessment** from pose-derived time series, continuing an MSc Data Analytics thesis on football rehabilitation exercises.
 
-> **Status:** V3.4–V3.6 are fully verified on Brev. On 967 unseen-source test pairs, the shared TCN approximates direct-DTW similarity with MAE 0.0550, RMSE 0.0708, and Spearman 0.8205, outperforming mean, ridge, and GRU baselines. All 187 exclusions remain visible. Next: the two-video Streamlit application, consolidated documentation, and final Original/Extended comparison. Existing UI-PRMD classification experiments are auxiliary evidence, not the primary task.
+> **Status:** V3.4–V3.6 are fully verified on Brev. On 967 unseen-source test pairs, the shared TCN approximates direct-DTW similarity with MAE 0.0550, RMSE 0.0708, and Spearman 0.8205, outperforming mean, ridge, and GRU baselines. All 187 exclusions remain visible. The two-video Streamlit held-out pair explorer is implemented and awaiting final local visual review. Next: consolidated documentation and the final Original/Extended comparison. Existing UI-PRMD classification experiments are auxiliary evidence, not the primary task.
 
 ## Primary question
 
@@ -43,6 +43,19 @@ uv run ruff check src tests app
 ```
 
 No MLflow account, Streamlit account, API key, or cloud tracking server is required.
+
+### Two-video held-out pair explorer
+
+The app uses the actual full-run test prediction tables rather than recomputing or inventing scores. Install the Git-ignored Brev artifact archive at the repository root, then launch Streamlit:
+
+```bash
+tar -xzf v3-streamlit-artifacts.tar.gz
+uv run streamlit run app/Home.py
+```
+
+The explorer lists locally available UCF101 source groups 21–25 from the sample manifest. It provides side-by-side H.264 playback, symmetric pair lookup, direct-DTW/TCN/GRU/ridge/mean predictions, quality and exclusion states, frozen aggregate and per-exercise metrics, and optional local MediaPipe angle plots. Videos, converted playback files, pose arrays, and model caches remain outside Git.
+
+These clips demonstrate engineering similarity between exercise recordings—not before/after injury, verified athlete identity, clinical correctness, or recovery. Optional angle inspection preserves native timing and missing observations and requires no Brev instance.
 
 Run the bounded five-clip MediaPipe smoke pipeline:
 
