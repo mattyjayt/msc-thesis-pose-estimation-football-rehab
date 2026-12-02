@@ -314,7 +314,7 @@ Prune or refine this register during the final V1/V3 methodological comparison. 
 
 `normalized_distance` is accumulated shared-channel cost divided by DTW path length. `similarity = exp(-normalized_distance)` maps zero distance to one and larger distances toward zero; it is an engineering index, not “percent correct” or “percent recovered.” The threshold classifies the same-group proxy using the frozen validation cutoff. `pair_predictions.parquet` retains both clip IDs, split, exercise, source groups, proxy label, status, distance/similarity, path length, and shared-channel count. `configuration.json` and `scaling/scaler.json` provide the exact mathematical and training-only preprocessing contract.
 
-### V3.4–V3.6 — Learned DTW-similarity approximation (local review)
+### V3.4–V3.6 — Learned DTW-similarity approximation (full Brev verified)
 
 The shared model contract uses the existing source-disjoint pairs and frozen per-angle scaler. Only `status == computed` pairs supply regression targets. Training targets are direct-DTW `similarity`; excluded candidates remain in every model's prediction files with NaN predictions.
 
@@ -354,6 +354,41 @@ uv run rehab-motion similarity train --config configs/similarity_models_ucf101_f
 The first command regenerates the same DTW targets with runtime fields; the second reuses those frozen artifacts and writes `learned/window-0.20-seed-42/` beside `dtw/`.
 
 Local persistent software-contract artifacts live at `artifacts/similarity-contract-synthetic/data/learned/`. The synthetic run uses 48 generated clips, 168 candidate pairs, two exercises, explicit source splits, seven held-out exclusions, and two CPU epochs per architecture. It is **not research performance**. Independent audit recomputed every saved model/split metric, verified NaN predictions on exclusions, and reproduced saved GRU, TCN, and ridge test predictions from disk with maximum discrepancy **0.0**. The real five-clip set remains unsuitable for held-out learned training because it contains training source groups only.
+
+#### Full Brev learned-model result
+
+Full training used 8,913 computed train pairs, validation selection used 851 pairs, and frozen test evaluation used 967 pairs. Every model retained the same 187 excluded test candidates. The complete run is approximately 25 MB and remains outside Git.
+
+| Test model | MAE ↓ | RMSE ↓ | Spearman ↑ | Calibration ECE ↓ | Bias | ms/pair ↓ |
+|---|---:|---:|---:|---:|---:|---:|
+| Direct DTW (target) | 0 | 0 | 1.0000 | 0 | 0 | 0.1567 |
+| Mean | 0.1064 | 0.1457 | undefined | 0.0557 | -0.0557 | 0.000007 |
+| Ridge | 0.0653 | 0.0897 | 0.7673 | 0.0134 | -0.0134 | 0.3414 |
+| GRU | 0.0627 | 0.0857 | 0.7853 | 0.0265 | -0.0098 | 0.2130 |
+| **TCN** | **0.0550** | **0.0708** | **0.8205** | **0.0109** | **0.0013** | **0.0995** |
+
+TCN reduces MAE by 48.3% versus mean and 15.7% versus ridge; RMSE reductions are 51.4% and 21.0%. Its batched CUDA core-inference time is approximately 1.57× faster than sequential CPU DTW in this run, but this is not a controlled single-pair latency benchmark. Data loading is excluded; ridge timing includes feature construction. Direct-DTW zero error is expected because it defines the regression target.
+
+GRU selected epoch 7 (validation MSE 0.00705995) and stopped at epoch 12; test MSE 0.00734700 is 4.1% above validation. TCN selected epoch 5 (validation MSE 0.00514234) and stopped at epoch 10; test MSE 0.00501734 is 2.4% below validation. TCN best validation MSE is 27.2% below GRU. Training loss continued to fall after the selected epochs while validation worsened/fluctuated; early stopping prevented use of later weights. No additional tuning followed test evaluation.
+
+| TCN test exercise | Support | MAE | Spearman | Bias |
+|---|---:|---:|---:|---:|
+| BenchPress | 279 | 0.0514 | 0.8506 | -0.0205 |
+| BodyWeightSquats | 267 | 0.0687 | 0.8695 | -0.0042 |
+| Lunges | 252 | 0.0417 | 0.8316 | +0.0155 |
+| PullUps | 169 | 0.0593 | 0.6987 | +0.0248 |
+
+TCN is strongest aggregate but not universally best: GRU is better on PullUps (MAE 0.0533, Spearman 0.8116). Lunges has the lowest TCN MAE; squats have the highest TCN ranking despite higher absolute error. BenchPress underprediction and PullUps overprediction largely cancel in aggregate bias, so aggregate calibration alone is insufficient. This variation motivates the final shared-versus-specialized comparison but does not justify selecting models per exercise using test data.
+
+| TCN test length ratio | Support | MAE | RMSE | Spearman |
+|---|---:|---:|---:|---:|
+| ≤1.25 | 368 | 0.0565 | 0.0718 | 0.8656 |
+| 1.25–2.0 | 384 | 0.0524 | 0.0702 | 0.8196 |
+| >2.0 | 215 | 0.0572 | 0.0701 | 0.7339 |
+
+Absolute error remains stable while ranking declines with duration mismatch. TCN Spearman on minimum-coverage strata 0.50–0.80, 0.80–0.95, and >0.95 is 0.7679, 0.7509, and 0.8722 respectively; MAE is 0.0528, 0.0454, and 0.0583. Higher coverage improves ranking but does not monotonically reduce error. These are computed pairs only; excluded low-quality candidates prevent a claim that low-quality videos are easier overall.
+
+The supported conclusion is that a shared TCN approximates pose-derived DTW similarity more accurately than mean, ridge, and GRU baselines on unseen source groups, with competitive batched inference runtime and stable absolute errors across duration ratios. Exercise variation, duration-sensitive ranking, coverage exclusions, pair dependence, and the DTW-defined target remain limitations. This is not independent clinical validation.
 
 ### Primary v3 video-similarity roadmap
 

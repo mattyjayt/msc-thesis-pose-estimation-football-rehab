@@ -2,7 +2,7 @@
 
 Reproducible **video-to-video movement-similarity assessment** from pose-derived time series, continuing an MSc Data Analytics thesis on football rehabilitation exercises.
 
-> **Status:** V3.4–V3.6 mean/ridge baselines, symmetric GRU/TCN similarity models, and shared regression/calibration/runtime/failure evaluation are implemented locally with 63 passing tests and exact synthetic checkpoint reproduction. Local review is next; full learned-model training has not run. Existing UI-PRMD classification experiments are auxiliary evidence, not the primary task.
+> **Status:** V3.4–V3.6 are fully verified on Brev. On 967 unseen-source test pairs, the shared TCN approximates direct-DTW similarity with MAE 0.0550, RMSE 0.0708, and Spearman 0.8205, outperforming mean, ridge, and GRU baselines. All 187 exclusions remain visible. Next: the two-video Streamlit application, consolidated documentation, and final Original/Extended comparison. Existing UI-PRMD classification experiments are auxiliary evidence, not the primary task.
 
 ## Primary question
 
