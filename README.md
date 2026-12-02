@@ -2,7 +2,7 @@
 
 Reproducible **video-to-video movement-similarity assessment** from pose-derived time series, continuing an MSc Data Analytics thesis on football rehabilitation exercises.
 
-> **Status:** v3 research realignment complete; MediaPipe pose extraction is next. Existing UI-PRMD classification experiments are auxiliary evidence, not the primary task. Original notebooks and v1 results remain preserved, not clinically validated.
+> **Status:** V3.2 MediaPipe pose extraction and quality analysis verified on five Mac clips and all 499 Brev clips; next is kinematics and leakage-safe video pairs. Existing UI-PRMD classification experiments are auxiliary evidence, not the primary task. Original notebooks and v1 results remain preserved, not clinically validated.
 
 ## Primary question
 
@@ -43,6 +43,15 @@ uv run ruff check src tests app
 ```
 
 No MLflow account, Streamlit account, API key, or cloud tracking server is required.
+
+Run the bounded five-clip MediaPipe smoke pipeline:
+
+```bash
+uv run rehab-motion pose extract --config configs/pose_ucf101_sample.yaml
+uv run rehab-motion overlays export --run-dir <pose-output-dir> --clip <clip-id>
+```
+
+MediaPipe Tasks runs on CPU in this feature; subsequent PyTorch temporal models use MPS/CUDA. See `EXPERIMENTS.md` for the verified five-clip quality report and full 499-clip Brev results.
 
 ## Repository layout
 
