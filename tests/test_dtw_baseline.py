@@ -22,9 +22,26 @@ def test_dtw_baseline_preserves_exclusions_and_evaluates_held_out_groups(tmp_pat
                     "sequence_path": f"{clip_id}.npz",
                 }
             )
+    for clip_id, values in (
+        ("disjoint-left", [[0.0, np.nan], [0.0, np.nan]]),
+        ("disjoint-right", [[np.nan, 1.0], [np.nan, 1.0]]),
+    ):
+        np.savez(
+            tmp_path / f"{clip_id}.npz",
+            angles=np.asarray(values, dtype=np.float32),
+            time_seconds=[0.0, 0.1],
+        )
+        rows.append(
+            {
+                "clip_id": clip_id,
+                "exercise": "Disjoint",
+                "group": 7,
+                "sequence_path": f"{clip_id}.npz",
+            }
+        )
     split = assign_source_split(
         pd.DataFrame(rows),
-        train_groups=[1, 2],
+        train_groups=[1, 2, 7],
         validation_groups=[3, 4],
         test_groups=[5, 6],
     )
@@ -38,6 +55,9 @@ def test_dtw_baseline_preserves_exclusions_and_evaluates_held_out_groups(tmp_pat
     )
     predictions = result["predictions"]
     assert (predictions["status"] == "insufficient_quality").sum() == 3
+    disjoint = predictions.loc[predictions["exercise"] == "Disjoint"].iloc[0]
+    assert disjoint["status"] == "no_shared_dtw_path"
+    assert np.isnan(disjoint["normalized_distance"])
     assert result["metrics"]["validation"]["roc_auc"] == 1.0
     assert result["metrics"]["test"]["roc_auc"] == 1.0
     assert result["metrics"]["test"]["balanced_accuracy"] == 1.0

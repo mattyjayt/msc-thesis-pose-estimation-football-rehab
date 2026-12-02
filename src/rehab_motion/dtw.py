@@ -272,7 +272,27 @@ def run_dtw_baselines(
                 }
             )
         else:
-            result.update(normalized_dtw(left, right, window_fraction=window_fraction))
+            result["shared_angle_channels"] = int(
+                (
+                    np.isfinite(left).any(axis=0)
+                    & np.isfinite(right).any(axis=0)
+                ).sum()
+            )
+            try:
+                result.update(
+                    normalized_dtw(left, right, window_fraction=window_fraction)
+                )
+            except ValueError as error:
+                if str(error) != "No DTW path exists inside the configured window":
+                    raise
+                result.update(
+                    {
+                        "status": "no_shared_dtw_path",
+                        "normalized_distance": np.nan,
+                        "similarity": np.nan,
+                        "path_length": 0,
+                    }
+                )
         prediction_rows.append(result)
         if progress and (position % 100 == 0 or position == len(pairs)):
             progress(f"DTW {position}/{len(pairs)}")
