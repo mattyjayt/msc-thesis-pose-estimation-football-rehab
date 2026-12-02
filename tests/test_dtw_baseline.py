@@ -58,6 +58,10 @@ def test_dtw_baseline_preserves_exclusions_and_evaluates_held_out_groups(tmp_pat
     disjoint = predictions.loc[predictions["exercise"] == "Disjoint"].iloc[0]
     assert disjoint["status"] == "no_shared_dtw_path"
     assert np.isnan(disjoint["normalized_distance"])
+    computed_rows = predictions.loc[predictions["status"] == "computed"]
+    assert computed_rows["dtw_ms"].notna().all()
+    assert (computed_rows["dtw_ms"] >= 0).all()
+    assert predictions.loc[predictions["status"] == "insufficient_quality", "dtw_ms"].isna().all()
     assert result["metrics"]["validation"]["roc_auc"] == 1.0
     assert result["metrics"]["test"]["roc_auc"] == 1.0
     assert result["metrics"]["test"]["balanced_accuracy"] == 1.0

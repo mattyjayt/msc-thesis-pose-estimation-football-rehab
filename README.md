@@ -2,7 +2,7 @@
 
 Reproducible **video-to-video movement-similarity assessment** from pose-derived time series, continuing an MSc Data Analytics thesis on football rehabilitation exercises.
 
-> **Status:** V3.3 kinematics, source-disjoint pairs, and transparent DTW are implemented with 55 passing tests; local review is next, followed by full Brev DTW evaluation. Learned similarity training has not started. Existing UI-PRMD classification experiments are auxiliary evidence, not the primary task.
+> **Status:** V3.4–V3.6 mean/ridge baselines, symmetric GRU/TCN similarity models, and shared regression/calibration/runtime/failure evaluation are implemented locally with 63 passing tests and exact synthetic checkpoint reproduction. Local review is next; full learned-model training has not run. Existing UI-PRMD classification experiments are auxiliary evidence, not the primary task.
 
 ## Primary question
 
@@ -62,6 +62,15 @@ uv run rehab-motion similarity dtw --config configs/similarity_ucf101_full.yaml
 ```
 
 The real DTW command intentionally requires the full source-group profile. The five-clip local set verifies kinematics and resume behavior; synthetic adversarial tests verify split/scaling/DTW contracts without presenting smoke pairs as held-out evidence.
+
+After reviewing and pushing the learned-similarity feature, rerun DTW once to add per-pair runtime, then train the fixed mean/ridge/GRU/TCN comparison on Brev:
+
+```bash
+uv run rehab-motion similarity dtw --config configs/similarity_ucf101_full.yaml
+uv run rehab-motion similarity train --config configs/similarity_models_ucf101_full.yaml
+```
+
+The learned models approximate direct-DTW similarity. Training uses computed train pairs only, checkpoints minimize validation MSE, and test is evaluated once per frozen model. Inputs contain standardized angles plus validity masks; the pair head is symmetric. Outputs include MAE, RMSE, bias, Spearman, calibration bins, per-pair runtime, exercise/quality/length failure strata, high-error cases, histories, and portable checkpoints. Direct DTW is the target reference, so its zero approximation error is expected—not an independent validation result.
 
 ## Repository layout
 

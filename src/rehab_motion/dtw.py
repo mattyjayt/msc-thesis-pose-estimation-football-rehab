@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import time
 from pathlib import Path
 from typing import Any
 
@@ -184,6 +185,9 @@ def _classification_metrics(
     }
     if computed.empty:
         return result
+    if "dtw_ms" in computed:
+        result["dtw_ms_median"] = float(computed["dtw_ms"].median())
+        result["dtw_ms_mean"] = float(computed["dtw_ms"].mean())
     for same_group, subset in computed.groupby("same_group"):
         label = "same_group" if same_group else "different_group"
         result[f"{label}_distance_median"] = float(
@@ -258,6 +262,7 @@ def run_dtw_baselines(
                 "coverage_a": left_coverage,
                 "coverage_b": right_coverage,
                 "status": "computed",
+                "dtw_ms": np.nan,
             }
         )
         if min(left_coverage, right_coverage) < minimum_coverage or min(
@@ -278,6 +283,7 @@ def run_dtw_baselines(
                     & np.isfinite(right).any(axis=0)
                 ).sum()
             )
+            started = time.perf_counter()
             try:
                 result.update(
                     normalized_dtw(left, right, window_fraction=window_fraction)
@@ -293,6 +299,7 @@ def run_dtw_baselines(
                         "path_length": 0,
                     }
                 )
+            result["dtw_ms"] = 1000.0 * (time.perf_counter() - started)
         prediction_rows.append(result)
         if progress and (position % 100 == 0 or position == len(pairs)):
             progress(f"DTW {position}/{len(pairs)}")

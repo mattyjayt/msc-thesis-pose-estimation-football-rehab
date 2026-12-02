@@ -314,6 +314,47 @@ Prune or refine this register during the final V1/V3 methodological comparison. 
 
 `normalized_distance` is accumulated shared-channel cost divided by DTW path length. `similarity = exp(-normalized_distance)` maps zero distance to one and larger distances toward zero; it is an engineering index, not “percent correct” or “percent recovered.” The threshold classifies the same-group proxy using the frozen validation cutoff. `pair_predictions.parquet` retains both clip IDs, split, exercise, source groups, proxy label, status, distance/similarity, path length, and shared-channel count. `configuration.json` and `scaling/scaler.json` provide the exact mathematical and training-only preprocessing contract.
 
+### V3.4–V3.6 — Learned DTW-similarity approximation (local review)
+
+The shared model contract uses the existing source-disjoint pairs and frozen per-angle scaler. Only `status == computed` pairs supply regression targets. Training targets are direct-DTW `similarity`; excluded candidates remain in every model's prediction files with NaN predictions.
+
+Models:
+
+| Model | Symmetric input and fitting contract |
+|---|---|
+| Direct DTW | Target reference; prediction equals target by definition, not independent validation |
+| Mean | Mean of computed training-pair similarities only |
+| Ridge | StandardScaler + Ridge on training pairs; absolute per-angle mean/spread differences, explicit availability flags, log length ratio, and coverage summaries; predictions clipped to [0,1] |
+| GRU | One convolution-smoothed packed-GRU encoder applied to both sequences; absolute-difference and product pair head with sigmoid similarity |
+| TCN | One dilated residual encoder applied to both sequences; masked mean/max pooling and the same symmetric head design |
+
+Each angle sequence becomes `[zeroed_scaled_angles, finite_validity_masks]`. Zeroing is safe only because the accompanying mask distinguishes missing observations; no interpolation or temporal resampling occurs. All-invalid frames are removed before pairing, consistently with DTW. GRU packing and TCN masks preserve independent left/right lengths. Both architectures have tests for `score(A,B) == score(B,A)` and padding invariance.
+
+Fixed full configuration: `configs/similarity_models_ucf101_full.yaml`, seed 42, at most 30 epochs, batch 32, AdamW learning rate 0.001, weight decay 0.0001, patience 5, 64 channels, dropout 0.2. Neural checkpoints minimize **validation MSE only**. Mean/ridge and neural models are evaluated on identical train/validation/test candidates. No exercise-specific model, hyperparameter search, or test tuning is included.
+
+Shared outputs:
+
+- `metrics.json`: MAE, RMSE, bias, Spearman, calibration ECE, support/exclusions, and milliseconds per pair for every model/split.
+- `predictions/<model>_<split>.parquet` and CSV: all candidates, targets, predictions, errors, quality/status, and runtime.
+- `calibration_bins.csv`: ten equal-width predicted-similarity bins.
+- `failure_strata.csv`: identical metrics by exercise, minimum valid-angle coverage, and sequence-length ratio.
+- `test_failures.csv`: 50 largest test errors per model.
+- `models/ridge.joblib`, `gru.pt`, `tcn.pt`: portable fitted bundles/checkpoints.
+- `*_history.json`, `plots/*_training.png`, `plots/test_predictions.png`, and `run.json`.
+
+DTW stores per-pair `dtw_ms` and median/mean aggregate runtime. Neural timing includes device transfer and synchronization but excludes data loading; ridge timing includes engineered-feature construction. Direct-DTW and batched-neural timings describe their actual execution modes, not a perfectly controlled single-pair benchmark. Pair dependence and the DTW-defined target remain explicit in `run.json`.
+
+Full Brev commands after local approval/push:
+
+```bash
+uv run rehab-motion similarity dtw --config configs/similarity_ucf101_full.yaml
+uv run rehab-motion similarity train --config configs/similarity_models_ucf101_full.yaml
+```
+
+The first command regenerates the same DTW targets with runtime fields; the second reuses those frozen artifacts and writes `learned/window-0.20-seed-42/` beside `dtw/`.
+
+Local persistent software-contract artifacts live at `artifacts/similarity-contract-synthetic/data/learned/`. The synthetic run uses 48 generated clips, 168 candidate pairs, two exercises, explicit source splits, seven held-out exclusions, and two CPU epochs per architecture. It is **not research performance**. Independent audit recomputed every saved model/split metric, verified NaN predictions on exclusions, and reproduced saved GRU, TCN, and ridge test predictions from disk with maximum discrepancy **0.0**. The real five-clip set remains unsuitable for held-out learned training because it contains training source groups only.
+
 ### Primary v3 video-similarity roadmap
 
 The first implementation feature is `feature/v3-video-pose`, created only after the realigned `v3` documentation is published. Work proceeds through the standard local-approval → push → Brev-approval → PR gates.
