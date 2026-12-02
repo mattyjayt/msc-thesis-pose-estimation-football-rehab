@@ -19,6 +19,15 @@ class DataConfig(BaseModel):
     profile: Literal["sample", "reduced", "full"]
 
 
+class PoseConfig(BaseModel):
+    """Bounded MediaPipe extraction; full profile uses max_clips: null."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    max_clips: int | None = Field(default=5, ge=1)
+    minimum_confidence: float = Field(default=0.5, ge=0, le=1)
+
+
 class SubjectSplitConfig(BaseModel):
     """Fixed subject-disjoint partitions for UI-PRMD evaluation."""
 
@@ -79,6 +88,7 @@ class ExperimentConfig(BaseModel):
     name: str = Field(min_length=1)
     seed: int = Field(default=42, ge=0)
     data: DataConfig
+    pose: PoseConfig = Field(default_factory=PoseConfig)
     subject_split: SubjectSplitConfig = Field(default_factory=SubjectSplitConfig)
     temporal: TemporalConfig = Field(default_factory=TemporalConfig)
     runtime: RuntimeConfig = Field(default_factory=RuntimeConfig)

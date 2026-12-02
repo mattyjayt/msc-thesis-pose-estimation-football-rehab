@@ -204,6 +204,36 @@ Both neural models underperform logistic regression on this fixed test holdout. 
 
 Temporal artifacts additionally include CPU-portable `.pt` checkpoints, epoch histories, and training plots. Saved checkpoints were independently reloaded on CPU and reproduced every test probability within floating-point tolerance.
 
+### MediaPipe video pose (implemented; awaiting local review)
+
+The locked adapter uses MediaPipe 0.10.35 Tasks PoseLandmarker lite float16 v1 in synchronous VIDEO mode with one pose and CPU inference. The official model bundle is cached by URL and SHA-256. Normalized/world landmarks, visibility, native-FPS timestamps, detection masks, source metadata, and failures are saved without interpolation. Sample selection is round-robin across exercises, not an alphabetical prefix.
+
+```bash
+# Mac: five deterministic clips, one per exercise plus a second BenchPress clip
+uv run rehab-motion pose extract --config configs/pose_ucf101_sample.yaml
+
+# Brev: all 499 selected clips (after local approval and push)
+source .venv/bin/activate
+uv run rehab-motion pose extract --config configs/pose_ucf101_full.yaml
+
+# Export only selected overlays from saved arrays; no second inference pass
+uv run rehab-motion overlays export --run-dir <pose-output-dir> --clip <clip-id>
+```
+
+Local reference output: `data/ucf101/sample/derived/pose/mediapipe-0.10.35-lite-c0.50/`. Rerunning resumes matching source hashes/extractor IDs. The five sequences, reports, contact sheet, and two overlays total approximately 2.4 MB; the cached model is 5.5 MB.
+
+| Clip | Frames | Detection rate | Interpretation |
+|---|---:|---:|---|
+| BodyWeightSquats g01 | 267 | 1.000 | Full pose coverage |
+| BenchPress g01 | 151 | 0.298 | Low coverage |
+| BenchPress g02 | 81 | 0.605 | Low coverage |
+| Lunges g01 | 262 | 0.008 | Almost entirely missing |
+| PullUps g01 | 167 | 0.000 | No detected pose |
+
+Overall: 928 decoded frames, 363 detected, no processing failures, one no-detection clip, and three low-detection clips. These are perception-quality findings, not movement-quality scores. No clips are silently excluded. The full dataset is required before judging exercise-level reliability.
+
+This is a repair and clean implementation of the original research pipeline, not a replacement research question. Weak detection on particular exercises is a valid experimental result and is consistent with investigating how far pose-based similarity can go. Record plausible factors such as lighting, camera angle, body orientation, occlusion, equipment, and multiple people without claiming causation from a handful of clips. Lower MediaPipe confidence thresholds or alternate pose estimators are later controlled experiments: report their coverage and failure trade-offs, use identical clips/splits, and never select settings because they make held-out results look better. Multi-view capture, better lighting, explicit person selection/tracking, and 3D data remain future-work directions.
+
 ### Primary v3 video-similarity roadmap
 
 The first implementation feature is `feature/v3-video-pose`, created only after the realigned `v3` documentation is published. Work proceeds through the standard local-approval → push → Brev-approval → PR gates.
@@ -220,12 +250,7 @@ The first implementation feature is `feature/v3-video-pose`, created only after 
 10. **Two-video Streamlit:** reference/comparison inputs, same-exercise validation, pose previews, quality warnings, similarity score, timeline differences, and explicit expert-review limitations.
 11. **Final verification and thesis writing:** reproduce sample/full runs, preserve negative results, document configurations and limitations, and state that UCF101 has no genuine before/after rehabilitation pairs.
 
-Planned initial interfaces (names are contracts, not implemented commands yet):
-
-1. `rehab-motion pose extract --config <config.yaml>`
-2. `rehab-motion overlays export --run-dir <artifact-run-dir> --clip <clip-id>`
-
-One Python implementation supports sample and full profiles; no separate Mac/Brev processing logic. Any shell wrapper only forwards arguments to the CLI.
+The initial `pose extract` and `overlays export` interfaces are implemented. Later roadmap commands remain to be built through the same review gates. One Python implementation supports sample and full profiles; no separate Mac/Brev processing logic. Any shell wrapper only forwards arguments to the CLI.
 
 ## 6. Accelerator policy
 

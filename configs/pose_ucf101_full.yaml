@@ -1,0 +1,10 @@
+name: pose-ucf101-full
+seed: 42
+data:
+  dataset: ucf101
+  profile: full
+pose:
+  max_clips: null
+  minimum_confidence: 0.5
+runtime:
+  device: cpu

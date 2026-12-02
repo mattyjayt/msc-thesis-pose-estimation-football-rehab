@@ -44,6 +44,15 @@ uv run ruff check src tests app
 
 No MLflow account, Streamlit account, API key, or cloud tracking server is required.
 
+Run the bounded five-clip MediaPipe smoke pipeline:
+
+```bash
+uv run rehab-motion pose extract --config configs/pose_ucf101_sample.yaml
+uv run rehab-motion overlays export --run-dir <pose-output-dir> --clip <clip-id>
+```
+
+MediaPipe Tasks runs on CPU in this feature; subsequent PyTorch temporal models use MPS/CUDA. See `EXPERIMENTS.md` for the verified five-clip quality report and full Brev command.
+
 ## Repository layout
 
 ```text
