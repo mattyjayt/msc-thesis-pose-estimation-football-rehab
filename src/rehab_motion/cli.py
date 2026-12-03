@@ -29,7 +29,7 @@ from rehab_motion.similarity_training import train_similarity_models
 from rehab_motion.temporal_training import train_temporal_models
 from rehab_motion.training import train_baselines
 
-app = typer.Typer(help="Rehab Motion v3 research utilities", no_args_is_help=True)
+app = typer.Typer(help="Pose-derived movement similarity research utilities", no_args_is_help=True)
 data_app = typer.Typer(help="Dataset acquisition and validation", no_args_is_help=True)
 features_app = typer.Typer(help="Deterministic sequence features", no_args_is_help=True)
 pose_app = typer.Typer(help="Video-to-pose extraction", no_args_is_help=True)

@@ -20,7 +20,7 @@ The project investigates **movement quality and similarity from single-view vide
 
 [SDC_MSc_Data_Analytics_IV_Project_Thesis___Jaime_Tellie.pdf](./SDC_MSc_Data_Analytics_IV_Project_Thesis___Jaime_Tellie.pdf)
 
-The original notebooks, results, and figures remain preserved alongside the refined implementation.
+The original notebooks, results, and figures remain preserved alongside the refined implementation. The exact pre-refinement repository is archived under the `archive/original-v1` tag.
 
 ---
 
@@ -120,7 +120,9 @@ uv run pytest -q
 uv run streamlit run app/Home.py
 ```
 
-The Streamlit explorer requires local sample videos and the verified full-run prediction artifacts. Data acquisition, processing commands, and artifact setup are documented in the [Reproduction Guide](docs/REPRODUCTION.md).
+The Streamlit explorer requires local held-out UCF101 videos from the full download and the verified full-run prediction artifacts. Data acquisition, processing commands, and artifact setup are documented in the [Reproduction Guide](docs/REPRODUCTION.md).
+
+All pipeline stages can run locally given sufficient compute and storage. Brev provided a more capable Ubuntu/CUDA development environment for full-data experiments; it is optional and no cloud instance is left running.
 
 ---
 
@@ -134,7 +136,7 @@ This is a research implementation for **movement-similarity analysis and expert 
 
 - Expert-labelled movement similarity and genuine longitudinal rehabilitation data
 - Controlled shared-versus-exercise-specific model comparisons
-- Synchronized pose overlays and richer movement-explanation views
+- Temporal degradation playback for locating where two movements diverge during expert review
 - Multi-view or 3D pose and standardized acquisition
 - Larger, balanced datasets and football-specific actions
 - Pose-estimator, viewpoint, occlusion, and acquisition-quality comparisons

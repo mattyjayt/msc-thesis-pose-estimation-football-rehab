@@ -194,10 +194,10 @@ cython_debug/
 # PyPI configuration file.
 .pypirc
 
-# v2 local data and experiment outputs
+# Local data and experiment outputs
 /data/
 /artifacts/
-/v3-streamlit-artifacts.tar.gz
+/streamlit-artifacts.tar.gz
 /.cache/
 /mlruns/
 .env

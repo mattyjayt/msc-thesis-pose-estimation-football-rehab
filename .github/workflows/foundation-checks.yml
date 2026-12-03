@@ -2,9 +2,9 @@ name: foundation-checks
 
 on:
   pull_request:
-    branches: [v2, v3]
+    branches: [main]
   push:
-    branches: [v2, v3]
+    branches: [main]
 
 jobs:
   test:

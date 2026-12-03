@@ -10,7 +10,7 @@ import pandas as pd
 import streamlit as st
 
 from rehab_motion.demo import (
-    available_test_clips,
+    available_demo_clips,
     browser_video,
     demo_overlay_video,
     extract_demo_kinematics,
@@ -89,15 +89,15 @@ st.warning(
 if not RUN_DIR.is_dir():
     st.error("The verified full-run artifacts are not installed locally.")
     st.code(
-        "tar -xzf v3-streamlit-artifacts.tar.gz\n"
+        "tar -xzf streamlit-artifacts.tar.gz\n"
         "uv run streamlit run app/Home.py",
         language="bash",
     )
     st.stop()
 
-clips = available_test_clips(SAMPLE_ROOT, data_root=DATA_ROOT)
+clips = available_demo_clips(DATA_ROOT, sample_root=SAMPLE_ROOT)
 if clips.empty:
-    st.error("No locally available UCF101 test clips were found in the sample manifest.")
+    st.error("No locally available UCF101 test clips were found in sample or full data.")
     st.stop()
 
 with st.sidebar:

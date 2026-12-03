@@ -22,6 +22,14 @@ uv run ruff check src tests app
 
 The doctor reports paths, video tools, disk space, PyTorch, and MediaPipe. No API key, MLflow server, Streamlit account, or hosted tracking service is required.
 
+## Compute environments and cleanup
+
+Every acquisition, processing, training, evaluation, and application stage can run locally given sufficient compute and storage. CPU execution is supported but slower; compatible Mac MPS and CUDA environments can accelerate supported training operations. No hosted service is required.
+
+Brev was simply a more capable Ubuntu/CUDA development environment used to verify the full-data experiments. It is not a deployment or reproduction dependency, and the instance used for this project is stopped. If you use a temporary cloud machine, copy the required run artifacts back to your local data directory and stop that machine through its provider when finished.
+
+The setup script creates a local `.venv`; generated datasets, models, plots, converted videos, and caches remain in Git-ignored project directories. Stop Streamlit with `Ctrl+C`. Repeated pipeline commands resume valid existing outputs, so remove a generated run directory only when you intentionally want to regenerate it.
+
 ## UCF101 acquisition
 
 ```bash
@@ -77,7 +85,7 @@ Prediction files retain computed and excluded pairs. Synthetic contract outputs 
 
 Required local inputs:
 
-1. Sample UCF101 videos and `data/ucf101/sample/manifest.json` for groups 21–25.
+1. Held-out UCF101 videos for groups 21–25. The full download supplies these automatically; a custom sample manifest is also supported when it contains held-out groups.
 2. The full learned-run predictions and metrics at the path above.
 3. FFmpeg on PATH for cached browser-compatible playback.
 

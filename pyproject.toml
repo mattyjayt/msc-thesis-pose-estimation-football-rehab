@@ -1,6 +1,6 @@
 [project]
 name = "rehab-motion"
-version = "3.0.0a0"
+version = "1.0.0"
 description = "Reproducible pose-derived movement assessment research"
 readme = "README.md"
 requires-python = ">=3.11,<3.12"

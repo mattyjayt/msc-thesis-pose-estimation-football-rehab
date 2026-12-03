@@ -212,6 +212,20 @@ def available_test_clips(dataset_root: Path, data_root: Path | None = None) -> p
     ).reset_index(drop=True)
 
 
+def available_demo_clips(data_root: Path, sample_root: Path | None = None) -> pd.DataFrame:
+    """Prefer sample videos, then use full-data held-out videos when necessary."""
+
+    dataset_root = data_root / "ucf101"
+    clips = pd.DataFrame()
+    sample_root = sample_root or dataset_root / "sample"
+    if (sample_root / "manifest.json").is_file():
+        clips = available_test_clips(sample_root, data_root=data_root)
+    full_root = dataset_root / "full"
+    if clips.empty and (full_root / "manifest.json").is_file():
+        clips = available_test_clips(full_root, data_root=data_root)
+    return clips
+
+
 def load_model_predictions(run_dir: Path, model: str) -> pd.DataFrame:
     """Load one full-run held-out prediction table, including excluded pairs."""
 

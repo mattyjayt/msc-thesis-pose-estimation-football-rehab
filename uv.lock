@@ -1696,7 +1696,7 @@ wheels = [
 
 [[package]]
 name = "rehab-motion"
-version = "3.0.0a0"
+version = "1.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "certifi" },

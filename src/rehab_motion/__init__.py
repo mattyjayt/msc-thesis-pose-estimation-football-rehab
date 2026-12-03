@@ -1,3 +1,3 @@
-"""Rehab Motion v2 research package."""
+"""Pose-derived movement similarity research package."""
 
-__version__ = "2.0.0a0"
+__version__ = "1.0.0"

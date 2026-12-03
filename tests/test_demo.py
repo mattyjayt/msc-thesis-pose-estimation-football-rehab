@@ -5,6 +5,7 @@ import pandas as pd
 import pytest
 
 from rehab_motion.demo import (
+    available_demo_clips,
     available_test_clips,
     browser_video,
     demo_overlay_video,
@@ -41,6 +42,29 @@ def test_available_test_clips_uses_only_existing_held_out_sources(tmp_path: Path
 
     assert result["clip_id"].tolist() == ["lunge-g21-c01"]
     assert result.loc[0, "video_path"] == str(sample / "clip-21.avi")
+
+
+def test_available_demo_clips_falls_back_to_full_dataset(tmp_path: Path) -> None:
+    import json
+
+    for profile, group in (("sample", 1), ("full", 21)):
+        root = tmp_path / "ucf101" / profile
+        root.mkdir(parents=True)
+        video = root / f"clip-{group}.avi"
+        video.write_bytes(b"video")
+        clip = {
+            "clip_id": f"lunge-g{group}-c01",
+            "exercise": "Lunges",
+            "group": group,
+            "clip": 1,
+            "relative_path": f"ucf101/{profile}/clip-{group}.avi",
+        }
+        (root / "manifest.json").write_text(json.dumps({"clips": [clip]}))
+
+    result = available_demo_clips(tmp_path)
+
+    assert result["clip_id"].tolist() == ["lunge-g21-c01"]
+    assert result.loc[0, "video_path"] == str(tmp_path / "ucf101/full/clip-21.avi")
 
 
 def test_pair_lookup_is_symmetric_and_preserves_exclusions(tmp_path: Path) -> None:

@@ -15,4 +15,4 @@ similarity:
   minimum_frames: 20
   dtw_window_fraction: 0.20
 runtime:
-  device: cuda
+  device: auto
