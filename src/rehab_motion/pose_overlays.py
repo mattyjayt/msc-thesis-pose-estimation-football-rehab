@@ -21,7 +21,11 @@ POSE_CONNECTIONS = (
 
 
 def draw_pose_overlay(
-    frame: np.ndarray, landmarks: np.ndarray, minimum_visibility: float = 0.5
+    frame: np.ndarray,
+    landmarks: np.ndarray,
+    minimum_visibility: float = 0.5,
+    line_color: tuple[int, int, int] = (255, 128, 0),
+    point_color: tuple[int, int, int] = (0, 255, 0),
 ) -> np.ndarray:
     """Draw finite, visible landmarks on a copy; missing frames remain unchanged."""
 
@@ -41,9 +45,9 @@ def draw_pose_overlay(
     radius = max(2, round(min(height, width) / 180))
     for start, end in POSE_CONNECTIONS:
         if start in points and end in points:
-            cv2.line(output, points[start], points[end], (255, 128, 0), 2, cv2.LINE_AA)
+            cv2.line(output, points[start], points[end], line_color, 2, cv2.LINE_AA)
     for point in points.values():
-        cv2.circle(output, point, radius, (0, 255, 0), -1, cv2.LINE_AA)
+        cv2.circle(output, point, radius, point_color, -1, cv2.LINE_AA)
     return output
 
 

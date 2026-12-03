@@ -7,10 +7,12 @@ import pytest
 from rehab_motion.demo import (
     available_test_clips,
     browser_video,
+    demo_overlay_video,
     extract_demo_kinematics,
     find_pair,
     load_model_predictions,
     load_test_metrics,
+    synchronized_player_html,
 )
 
 
@@ -135,6 +137,9 @@ def test_demo_kinematics_preserves_missing_frames_and_resumes_cache(
     assert first["frames"] == 3
     assert first["valid_angle_frames"] == 2
     assert np.isnan(first["angles"][1]).all()
+    assert first["landmarks"].shape == (3, 33, 4)
+    assert np.isnan(first["landmarks"][1, :, :3]).all()
+    assert np.all(first["landmarks"][1, :, 3] == 0.0)
     np.testing.assert_array_equal(first["angle_valid"], second["angle_valid"])
     np.testing.assert_allclose(first["time_seconds"], [0.0, 0.04, 0.08])
 
@@ -160,3 +165,59 @@ def test_browser_video_is_cached_h264_with_every_source_frame(tmp_path: Path) ->
     assert output.suffix == ".mp4"
     assert int(capture.get(cv2.CAP_PROP_FRAME_COUNT)) == 3
     capture.release()
+
+
+def test_demo_overlay_uses_saved_landmarks_and_cached_browser_video(tmp_path: Path) -> None:
+    import shutil
+
+    if shutil.which("ffmpeg") is None:
+        pytest.skip("ffmpeg is required for browser video conversion")
+    import cv2
+
+    source = tmp_path / "tiny.avi"
+    writer = cv2.VideoWriter(str(source), cv2.VideoWriter_fourcc(*"MJPG"), 25.0, (64, 48))
+    for index in range(3):
+        writer.write(np.full((48, 64, 3), index * 40, dtype=np.uint8))
+    writer.release()
+    landmarks = np.full((3, 33, 4), np.nan, dtype=np.float32)
+    for frame in (0, 2):
+        landmarks[frame, :, :2] = 0.5
+        landmarks[frame, :, 2:] = 1.0
+
+    output = demo_overlay_video(source, tmp_path / "cache", landmarks, role="reference")
+    resumed = demo_overlay_video(source, tmp_path / "cache", landmarks, role="reference")
+    capture = cv2.VideoCapture(str(output))
+    decoded, frame = capture.read()
+
+    assert output == resumed
+    assert output.suffix == ".mp4"
+    assert int(capture.get(cv2.CAP_PROP_FRAME_COUNT)) == 3
+    assert decoded and np.any(frame != 0)
+    capture.release()
+
+
+def test_synchronized_player_embeds_both_videos_and_shared_controls(tmp_path: Path) -> None:
+    reference = tmp_path / "reference.mp4"
+    comparison = tmp_path / "comparison.mp4"
+    reference.write_bytes(b"reference")
+    comparison.write_bytes(b"comparison")
+
+    html = synchronized_player_html(reference, comparison)
+
+    assert 'id="reference-video"' not in html
+    assert "-reference-video\"" in html
+    assert '<meta charset="utf-8">' in html
+    assert "-comparison-video\"" in html
+    assert "data:video/mp4;base64,cmVmZXJlbmNl" in html
+    assert "data:video/mp4;base64,Y29tcGFyaXNvbg==" in html
+    assert "playBoth" in html and "pauseBoth" in html
+    assert "<script>(() => {" in html
+    assert "reference.currentTime = Math.min(time, reference.duration)" in html
+    assert "comparison.currentTime = Math.min(time, comparison.duration)" in html
+
+    other = tmp_path / "other.mp4"
+    other.write_bytes(b"other")
+    second = synchronized_player_html(reference, other)
+    first_prefix = html.split('id="', 1)[1].split("-reference-video", 1)[0]
+    second_prefix = second.split('id="', 1)[1].split("-reference-video", 1)[0]
+    assert first_prefix != second_prefix

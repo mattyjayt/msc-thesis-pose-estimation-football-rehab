@@ -85,7 +85,7 @@ Required local inputs:
 uv run streamlit run app/Home.py
 ```
 
-The app uses frozen real predictions and reports missing artifacts rather than generating substitute scores. Playback conversion and optional angle inspection use Git-ignored local caches. Source videos are not modified.
+The app uses frozen real predictions and reports missing artifacts rather than generating substitute scores. Shared controls play, pause, and scrub both videos on native recording time; optional pose overlays and 2D skeletons reuse saved local landmarks. Native-time angle plots remain separate from DTW-aligned angle differences. Playback conversion, overlays, and angle inspection use Git-ignored local caches. Source videos are not modified.
 
 The selected recordings are held-out same-exercise examples, not verified before/after-injury or same-athlete pairs.
 

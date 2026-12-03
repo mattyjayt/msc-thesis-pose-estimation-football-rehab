@@ -13,6 +13,7 @@ def test_streamlit_pair_explorer_renders_verified_artifact_score(
     if shutil.which("ffmpeg") is None:
         pytest.skip("ffmpeg is required for browser video conversion")
     import cv2
+    import numpy as np
     from streamlit.testing.v1 import AppTest
 
     sample = tmp_path / "sample"
@@ -75,6 +76,40 @@ def test_streamlit_pair_explorer_renders_verified_artifact_score(
     monkeypatch.setenv("REHAB_DEMO_RUN_DIR", str(run))
     monkeypatch.setenv("REHAB_DEMO_CACHE_ROOT", str(tmp_path / "cache"))
 
+    def fake_extract(video_path, cache_root, detector_factory):
+        landmarks = np.zeros((3, 33, 4), dtype=np.float32)
+        landmarks[:, :, :2] = 0.5
+        landmarks[:, :, 3] = 1.0
+        return {
+            "angles": np.full((3, 10), 90.0, dtype=np.float32),
+            "time_seconds": np.asarray([0.0, 0.04, 0.08]),
+            "landmarks": landmarks,
+            "frames": 3,
+            "valid_angle_frames": 3,
+            "valid_angle_coverage": 1.0,
+        }
+
+    def fake_overlay(video_path, cache_root, landmarks, role):
+        from rehab_motion.demo import browser_video
+
+        return browser_video(video_path, cache_root / "browser")
+
+    monkeypatch.setattr("rehab_motion.demo.extract_demo_kinematics", fake_extract)
+    monkeypatch.setattr("rehab_motion.demo.demo_overlay_video", fake_overlay)
+    monkeypatch.setattr(
+        "rehab_motion.mediapipe_adapter.prepare_pose_model",
+        lambda root: {"path": root / "unused.task"},
+    )
+    scaler_root = (
+        tmp_path
+        / "ucf101/full/derived/kinematics"
+        / "mediapipe-0.10.35-lite-c0.50-angles2d-v1-v0.50"
+    )
+    scaler_root.mkdir(parents=True)
+    (scaler_root / "scaler.json").write_text(
+        json.dumps({"mean": [0.0] * 10, "scale": [1.0] * 10})
+    )
+
     script = Path(__file__).resolve().parents[1] / "app" / "Home.py"
     app = AppTest.from_file(script, default_timeout=30).run()
 
@@ -83,3 +118,11 @@ def test_streamlit_pair_explorer_renders_verified_artifact_score(
     assert app.metric[0].label == "Engineering similarity"
     assert app.metric[0].value == "0.710"
     assert app.metric[1].value == "0.680"
+    assert any("pair-player" in str(element.value) for element in app.html)
+
+    app.button[0].click().run(timeout=30)
+
+    assert not app.exception
+    assert sum("pair-player" in str(element.value) for element in app.html) == 2
+    assert len(app.slider) == 2
+    assert len(app.image) == 4  # Two skeletons plus native-time and DTW-aligned figures.

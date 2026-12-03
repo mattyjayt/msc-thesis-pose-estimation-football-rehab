@@ -135,6 +135,75 @@ def _windowed_dtw_cost(
     return costs[-1, -1], paths[-1, -1]
 
 
+@njit(cache=True)
+def _windowed_dtw_trace(
+    a: np.ndarray,
+    b: np.ndarray,
+    a_valid: np.ndarray,
+    b_valid: np.ndarray,
+    window: int,
+) -> tuple[np.ndarray, np.ndarray]:
+    costs = np.full((len(a) + 1, len(b) + 1), np.inf, dtype=np.float64)
+    moves = np.zeros(costs.shape, dtype=np.int8)
+    costs[0, 0] = 0.0
+    for i in range(1, len(a) + 1):
+        start = max(1, i - window)
+        stop = min(len(b), i + window)
+        for j in range(start, stop + 1):
+            previous = costs[i - 1, j]
+            move = 1
+            if costs[i, j - 1] < previous:
+                previous = costs[i, j - 1]
+                move = 2
+            if costs[i - 1, j - 1] < previous:
+                previous = costs[i - 1, j - 1]
+                move = 3
+            if np.isfinite(previous):
+                squared = 0.0
+                shared = 0
+                for feature in range(a.shape[1]):
+                    if a_valid[i - 1, feature] and b_valid[j - 1, feature]:
+                        squared += (a[i - 1, feature] - b[j - 1, feature]) ** 2
+                        shared += 1
+                if shared:
+                    costs[i, j] = previous + np.sqrt(squared / shared)
+                    moves[i, j] = move
+    left = []
+    right = []
+    i, j = len(a), len(b)
+    while i > 0 and j > 0 and moves[i, j] > 0:
+        left.append(i - 1)
+        right.append(j - 1)
+        move = moves[i, j]
+        if move == 1:
+            i -= 1
+        elif move == 2:
+            j -= 1
+        else:
+            i -= 1
+            j -= 1
+    left.reverse()
+    right.reverse()
+    return np.asarray(left, dtype=np.int64), np.asarray(right, dtype=np.int64)
+
+
+def trace_dtw_path(
+    left: np.ndarray, right: np.ndarray, *, window_fraction: float
+) -> dict[str, Any]:
+    """Return the optimal frame correspondences for the production DTW distance."""
+
+    result = normalized_dtw(left, right, window_fraction=window_fraction)
+    a = np.asarray(left, dtype=np.float64)
+    b = np.asarray(right, dtype=np.float64)
+    window = max(abs(len(a) - len(b)), math.ceil(max(len(a), len(b)) * window_fraction))
+    left_indices, right_indices = _windowed_dtw_trace(
+        a, b, np.isfinite(a), np.isfinite(b), window
+    )
+    if len(left_indices) != result["path_length"]:
+        raise RuntimeError("DTW trace does not match its calculated path length")
+    return {**result, "left_indices": left_indices, "right_indices": right_indices}
+
+
 def normalized_dtw(
     left: np.ndarray,
     right: np.ndarray,
