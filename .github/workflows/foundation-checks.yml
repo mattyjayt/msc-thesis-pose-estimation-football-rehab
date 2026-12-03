@@ -1,0 +1,17 @@
+name: foundation-checks
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install locked environment and run tests
+        run: ./scripts/setup.sh --device cpu
+      - name: Lint
+        run: uv run ruff check src tests app

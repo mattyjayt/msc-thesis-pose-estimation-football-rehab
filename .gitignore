@@ -191,8 +191,21 @@ cython_debug/
 # Ruff stuff:
 .ruff_cache/
 
-# PyPI configuration file
+# PyPI configuration file.
 .pypirc
+
+# Local data and experiment outputs
+/data/
+/artifacts/
+/streamlit-artifacts.tar.gz
+/.cache/
+/mlruns/
+.env
+.DS_Store
+
+# Local working documents shared by Jaime and Argos; never publish
+/PLAN_OF_ACTION.md
+/MILESTONES.md
 
 # Cursor
 #  Cursor is an AI-powered code editor. `.cursorignore` specifies files/directories to

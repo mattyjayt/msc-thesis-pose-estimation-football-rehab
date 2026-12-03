@@ -1,0 +1,11 @@
+name: baseline-ui-prmd
+seed: 42
+data:
+  dataset: ui_prmd
+  profile: reduced
+subject_split:
+  train_subjects: [s01, s02, s03, s04, s05, s06]
+  validation_subjects: [s07, s08]
+  test_subjects: [s09, s10]
+runtime:
+  device: auto
