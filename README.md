@@ -54,7 +54,7 @@ The original notebooks, results, and figures remain preserved alongside the refi
 6. **Evaluation & Visual Review**
    - Held-out error, ranking, calibration, runtime, and failure analysis
    - Source groups separated before pair construction
-   - Streamlit video comparison with quality evidence and angle plots
+   - Streamlit synchronized original/overlay playback, 2D skeletons, quality evidence, and native-time/DTW-aligned angle plots
 
 ---
 

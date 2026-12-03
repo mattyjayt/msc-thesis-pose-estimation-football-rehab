@@ -21,6 +21,16 @@ def test_overlay_draws_visible_landmarks_but_not_missing_pose() -> None:
     assert drawn is not frame
 
 
+def test_overlay_accepts_identity_colours_without_drawing_missing_points() -> None:
+    frame = np.zeros((48, 64, 3), dtype=np.uint8)
+    landmarks = np.full((33, 4), np.nan, dtype=np.float32)
+    landmarks[0] = [0.5, 0.5, 0.0, 0.9]
+
+    drawn = draw_pose_overlay(frame, landmarks, point_color=(182, 223, 130))
+
+    np.testing.assert_array_equal(drawn[24, 32], [182, 223, 130])
+
+
 def test_exported_overlay_contains_every_source_frame(tmp_path: Path) -> None:
     import cv2
 

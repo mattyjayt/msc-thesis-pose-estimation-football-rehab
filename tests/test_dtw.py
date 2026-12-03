@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from rehab_motion.dtw import fit_transform_angle_sequences, normalized_dtw
+from rehab_motion.dtw import fit_transform_angle_sequences, normalized_dtw, trace_dtw_path
 
 
 def test_scaler_uses_only_valid_training_observations_per_angle(tmp_path) -> None:
@@ -47,6 +47,22 @@ def test_normalized_dtw_is_symmetric_and_identity_has_unit_similarity() -> None:
     identity = normalized_dtw(left, left, window_fraction=0.2)
     assert identity["normalized_distance"] == 0.0
     assert identity["similarity"] == 1.0
+
+
+def test_trace_dtw_path_matches_distance_and_returns_monotone_frame_pairs() -> None:
+    left = np.asarray([[0.0], [1.0], [2.0]], dtype=np.float32)
+    right = np.asarray([[0.0], [0.0], [1.0], [2.0]], dtype=np.float32)
+
+    traced = trace_dtw_path(left, right, window_fraction=1.0)
+    baseline = normalized_dtw(left, right, window_fraction=1.0)
+
+    assert traced["normalized_distance"] == baseline["normalized_distance"]
+    assert traced["path_length"] == baseline["path_length"]
+    assert len(traced["left_indices"]) == baseline["path_length"]
+    assert traced["left_indices"][0] == 0 and traced["right_indices"][0] == 0
+    assert traced["left_indices"][-1] == 2 and traced["right_indices"][-1] == 3
+    assert np.all(np.diff(traced["left_indices"]) >= 0)
+    assert np.all(np.diff(traced["right_indices"]) >= 0)
 
 
 def test_dtw_uses_only_angles_valid_in_both_matched_frames() -> None:

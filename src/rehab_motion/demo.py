@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import subprocess
+from html import escape
 from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
+import cv2
 import numpy as np
 import pandas as pd
 
@@ -15,6 +19,7 @@ from rehab_motion.artifacts import write_json
 from rehab_motion.data.download import sha256_file
 from rehab_motion.kinematics import compute_kinematics
 from rehab_motion.pose import extract_video_pose
+from rehab_motion.pose_overlays import draw_pose_overlay
 
 DEMO_MODELS = ("direct_dtw", "tcn", "gru", "ridge", "mean")
 
@@ -54,6 +59,140 @@ def browser_video(video_path: Path, cache_root: Path) -> Path:
         raise RuntimeError(f"Browser video conversion failed: {result.stderr.strip()}")
     temporary.replace(destination)
     return destination
+
+
+def demo_overlay_video(
+    video_path: Path, cache_root: Path, landmarks: np.ndarray, role: str
+) -> Path:
+    """Render saved landmarks over every source frame and cache a browser video."""
+
+    if role not in {"reference", "comparison"}:
+        raise ValueError("Overlay role must be reference or comparison")
+    colour = (182, 223, 130) if role == "reference" else (114, 189, 228)
+    if landmarks.ndim != 3 or landmarks.shape[1:] != (33, 4):
+        raise ValueError("Overlay landmarks must have shape (frames, 33, 4)")
+    cache_root.mkdir(parents=True, exist_ok=True)
+    rendered = cache_root / f"{video_path.stem}-{role}-{sha256_file(video_path)[:16]}.mp4"
+    if not rendered.exists():
+        capture = cv2.VideoCapture(str(video_path))
+        if not capture.isOpened():
+            raise ValueError(f"Cannot decode source video: {video_path}")
+        width = int(capture.get(cv2.CAP_PROP_FRAME_WIDTH))
+        height = int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        fps = float(capture.get(cv2.CAP_PROP_FPS))
+        temporary = rendered.with_suffix(".tmp.mp4")
+        writer = cv2.VideoWriter(
+            str(temporary), cv2.VideoWriter_fourcc(*"mp4v"), fps, (width, height)
+        )
+        if not writer.isOpened():
+            capture.release()
+            raise RuntimeError(f"Cannot create overlay video: {temporary}")
+        frame_index = 0
+        try:
+            while True:
+                decoded, frame = capture.read()
+                if not decoded:
+                    break
+                if frame_index >= len(landmarks):
+                    raise ValueError("Source video has more frames than saved landmarks")
+                writer.write(
+                    draw_pose_overlay(
+                        frame, landmarks[frame_index], line_color=colour, point_color=colour
+                    )
+                )
+                frame_index += 1
+            if frame_index != len(landmarks):
+                raise ValueError("Source video and saved landmark counts differ")
+        finally:
+            capture.release()
+            writer.release()
+        temporary.replace(rendered)
+    return browser_video(rendered, cache_root / "browser")
+
+
+def synchronized_player_html(
+    reference_path: Path,
+    comparison_path: Path,
+    reference_label: str = "Reference",
+    comparison_label: str = "Comparison",
+) -> str:
+    """Build a self-contained two-video player with shared native-time controls."""
+
+    reference_data = base64.b64encode(reference_path.read_bytes()).decode("ascii")
+    comparison_data = base64.b64encode(comparison_path.read_bytes()).decode("ascii")
+    identity = f"{reference_path.resolve()}\0{comparison_path.resolve()}".encode()
+    player_id = "player-" + hashlib.sha256(identity).hexdigest()[:12]
+    return f"""
+    <meta charset="utf-8">
+    <style>
+      .pair-player {{ color:#edf5f1; font-family:sans-serif; }}
+      .pair-grid {{ display:grid; grid-template-columns:1fr 1fr; gap:12px; }}
+      .pair-label {{ font-size:12px; letter-spacing:.12em; text-transform:uppercase;
+        margin:0 0 6px; }}
+      .reference-label {{ color:#82dfb6; }} .comparison-label {{ color:#e4bd72; }}
+      video {{ width:100%; background:#050908; border-radius:8px; }}
+      .transport {{ display:flex; gap:8px; align-items:center; margin-top:10px; }}
+      button, select {{ background:#13241f; color:#edf5f1; border:1px solid #29443a;
+        border-radius:6px; padding:7px 11px; cursor:pointer; }}
+      input[type=range] {{ flex:1; accent-color:#82dfb6; }}
+      .time {{ min-width:82px; text-align:right; font-variant-numeric:tabular-nums; }}
+      .note {{ color:#a9b8b2; font-size:12px; margin-top:7px; }}
+      @media(max-width:600px) {{ .pair-grid {{ grid-template-columns:1fr; }} }}
+    </style>
+    <div class="pair-player">
+      <div class="pair-grid">
+        <div><div class="pair-label reference-label">{escape(reference_label)}</div>
+          <video id="{player_id}-reference-video" preload="auto" playsinline
+            src="data:video/mp4;base64,{reference_data}"></video></div>
+        <div><div class="pair-label comparison-label">{escape(comparison_label)}</div>
+          <video id="{player_id}-comparison-video" preload="auto" playsinline
+            src="data:video/mp4;base64,{comparison_data}"></video></div>
+      </div>
+      <div class="transport">
+        <button id="{player_id}-play" type="button" aria-label="Play both videos">
+          ▶ Play both</button>
+        <button id="{player_id}-pause" type="button" aria-label="Pause both videos">
+          Ⅱ Pause</button>
+        <select id="{player_id}-rate" aria-label="Playback speed">
+          <option value="0.5">0.5×</option><option value="1" selected>1×</option>
+          <option value="1.5">1.5×</option><option value="2">2×</option>
+        </select>
+        <input id="{player_id}-timeline" type="range" min="0" max="1000" value="0"
+          aria-label="Shared native-time position">
+        <span class="time" id="{player_id}-time">0.00 s</span>
+      </div>
+      <div class="note">Shared controls use native recording time. The shorter video ends naturally.
+        DTW phase alignment is a separate comparison, not synchronized recording time.</div>
+    </div>
+    <script>(() => {{
+      const reference = document.getElementById('{player_id}-reference-video');
+      const comparison = document.getElementById('{player_id}-comparison-video');
+      const timeline = document.getElementById('{player_id}-timeline');
+      const timeLabel = document.getElementById('{player_id}-time');
+      const rate = document.getElementById('{player_id}-rate');
+      function playBoth() {{
+        if (reference.ended) reference.currentTime = 0;
+        if (comparison.ended) comparison.currentTime = 0;
+        Promise.allSettled([reference.play(), comparison.play()]);
+      }}
+      function pauseBoth() {{ reference.pause(); comparison.pause(); }}
+      document.getElementById('{player_id}-play').addEventListener('click', playBoth);
+      document.getElementById('{player_id}-pause').addEventListener('click', pauseBoth);
+      rate.addEventListener('change', () => {{
+        reference.playbackRate = Number(rate.value); comparison.playbackRate = Number(rate.value);
+      }});
+      timeline.addEventListener('input', () => {{
+        const time = Number(timeline.value) / 1000;
+        reference.currentTime = Math.min(time, reference.duration);
+        comparison.currentTime = Math.min(time, comparison.duration);
+        timeLabel.textContent = time.toFixed(2) + ' s';
+      }});
+      reference.addEventListener('timeupdate', () => {{
+        timeline.value = String(Math.round(reference.currentTime * 1000));
+        timeLabel.textContent = reference.currentTime.toFixed(2) + ' s';
+      }});
+    }})();</script>
+    """
 
 
 def available_test_clips(dataset_root: Path, data_root: Path | None = None) -> pd.DataFrame:
@@ -157,9 +296,12 @@ def extract_demo_kinematics(
             },
         )
     metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    with np.load(pose_path) as saved_pose:
+        landmarks = saved_pose["landmarks"].copy()
     with np.load(kinematics_path) as saved:
         return {
             **metadata,
             **{name: saved[name].copy() for name in saved.files},
+            "landmarks": landmarks,
             "valid_angle_coverage": metadata["valid_angle_frames"] / metadata["frames"],
         }
